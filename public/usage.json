@@ -1,9 +1,9 @@
 {
   "schema_version": 4,
   "pricing_version": "2026-11-20.v1",
-  "captured_at": "2026-11-28T16:10:16-08:00",
-  "snapshot_id": "sha256:18829cd5e58f792cd61021d44bf67d0710b7fe3aeedc91f01eaf9bc7c2e892a7",
-  "generated_at": "2026-11-28T16:10:16-08:00",
+  "captured_at": "2026-11-28T23:39:18-08:00",
+  "snapshot_id": "sha256:057ce6f49f65c863ea1f8c6cca001f02cdc21f04a101fd3c74eca33ec7440f41",
+  "generated_at": "2026-11-28T23:39:18-08:00",
   "timezone": "Asia/Shanghai",
   "cursor_mutable_from": "2026-07-18",
   "cursor_pricing_version": "cursor-charged-cents-v1",
@@ -26,7 +26,7 @@
     "model_backfilled_dates": [],
     "model_backfilled": 0
   },
-  "machine_id": "mac-m1-local",
+  "machine_id": "mac-m3-local",
   "machines": [
     "mac-m1-local",
     "mac-m3-local",
@@ -1487,16 +1487,16 @@
     },
     "claude": {
       "status": "stale",
-      "attempted_at": "2026-11-28T16:04:05-08:00",
+      "attempted_at": "2026-11-28T23:33:41-08:00",
       "last_success_at": "2026-11-28T08:35:54-08:00",
       "window_end": "2026-11-29",
       "lag_days": 0,
-      "error": "oneapi_browser_unavailable"
+      "error": "oneapi_network_unavailable"
     },
     "cursor": {
       "status": "fresh",
-      "attempted_at": "2026-11-28T16:04:05-08:00",
-      "last_success_at": "2026-11-28T16:04:05-08:00",
+      "attempted_at": "2026-11-28T23:33:41-08:00",
+      "last_success_at": "2026-11-28T23:33:41-08:00",
       "window_end": "2026-11-29",
       "lag_days": 0,
       "error": "",
@@ -1504,11 +1504,11 @@
     },
     "oneapi": {
       "status": "stale",
-      "attempted_at": "2026-11-28T16:04:05-08:00",
+      "attempted_at": "2026-11-28T23:33:41-08:00",
       "last_success_at": "2026-11-28T08:35:54-08:00",
       "window_end": "2026-11-29",
       "lag_days": 0,
-      "error": "oneapi_browser_unavailable"
+      "error": "oneapi_network_unavailable"
     }
   },
   "oneapi": {
@@ -23417,10 +23417,10 @@
     "legacy_comate": {
       "included": true,
       "history": {
-        "first": "2026-07-13",
-        "last": "2026-07-15"
+        "first": "",
+        "last": ""
       },
-      "total_tokens": 2756710,
+      "total_tokens": 0,
       "note": "Local Comate context deltas are retained only for dates without One API gateway coverage."
     }
   },
