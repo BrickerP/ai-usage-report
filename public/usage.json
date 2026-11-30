@@ -1,9 +1,9 @@
 {
   "schema_version": 4,
   "pricing_version": "2026-11-20.v1",
-  "captured_at": "2026-11-29T10:52:01-08:00",
-  "snapshot_id": "sha256:e16b9985ee1f4dad3950d583401b88557e18e6e704de2b74d85499d4af831b28",
-  "generated_at": "2026-11-29T10:52:01-08:00",
+  "captured_at": "2026-11-30T01:23:02-08:00",
+  "snapshot_id": "sha256:9622db559ce502d1ed1b4e9ae3126e096fba6e6e3d10b00356a0d6d65aba4cd0",
+  "generated_at": "2026-11-30T01:23:02-08:00",
   "timezone": "Asia/Shanghai",
   "cursor_mutable_from": "2026-07-18",
   "cursor_pricing_version": "cursor-charged-cents-v1",
@@ -1486,34 +1486,34 @@
       "error": "local_fragments_stale"
     },
     "claude": {
-      "status": "fresh",
-      "attempted_at": "2026-11-29T10:47:03-08:00",
+      "status": "stale",
+      "attempted_at": "2026-11-30T01:13:33-08:00",
       "last_success_at": "2026-11-29T10:47:03-08:00",
       "window_end": "2026-11-30",
       "lag_days": 0,
-      "error": ""
+      "error": "oneapi_network_unavailable"
     },
     "cursor": {
       "status": "fresh",
-      "attempted_at": "2026-11-29T10:47:03-08:00",
-      "last_success_at": "2026-11-29T10:47:03-08:00",
+      "attempted_at": "2026-11-30T01:13:33-08:00",
+      "last_success_at": "2026-11-30T01:13:33-08:00",
       "window_end": "2026-11-30",
       "lag_days": 0,
       "error": "",
       "last_event_day": "2026-11-29"
     },
     "oneapi": {
-      "status": "fresh",
-      "attempted_at": "2026-11-29T10:47:03-08:00",
+      "status": "stale",
+      "attempted_at": "2026-11-30T01:13:33-08:00",
       "last_success_at": "2026-11-29T10:47:03-08:00",
       "window_end": "2026-11-30",
       "lag_days": 0,
-      "error": ""
+      "error": "oneapi_network_unavailable"
     }
   },
   "oneapi": {
-    "available": true,
-    "complete": true,
+    "available": false,
+    "complete": false,
     "accounting_version": 2,
     "captured_at": "2026-11-30T02:47:02.737025+08:00",
     "snapshot_id": "sha256:a1156da486a9882a50979b65455f7c69eecbb2cee4cdab2c131ed276ee6081df",
@@ -23630,7 +23630,7 @@
         }
       ]
     },
-    "stale": false,
+    "stale": true,
     "legacy_history_discarded": false,
     "key2": {
       "source": "opencode-key-ledger",
@@ -60020,7 +60020,7 @@
       ],
       "total_tokens": 3240781481,
       "total_cost": 6773.7053214,
-      "codex_snapshot_complete": true,
+      "codex_snapshot_complete": false,
       "codex_pricing_complete": true,
       "codex_pricing_version": "2026-11-20.v1",
       "codex_pricing_provenance": "pinned-ledger",
