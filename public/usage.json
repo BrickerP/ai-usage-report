@@ -1,9 +1,9 @@
 {
   "schema_version": 4,
   "pricing_version": "2026-11-20.v1",
-  "captured_at": "2026-11-30T16:09:39-08:00",
-  "snapshot_id": "sha256:1595a1f2842e1bccaa4ec706b34b2cead41d63adc321f4c222ba990226b2d583",
-  "generated_at": "2026-11-30T16:09:39-08:00",
+  "captured_at": "2026-12-01T00:41:15-08:00",
+  "snapshot_id": "sha256:df18decdbd8115e2dd1001c6636548a3647c20d4748191b83a552cdc584ac98c",
+  "generated_at": "2026-12-01T00:41:15-08:00",
   "timezone": "Asia/Shanghai",
   "cursor_mutable_from": "2026-07-18",
   "cursor_pricing_version": "cursor-charged-cents-v1",
@@ -26,7 +26,7 @@
     "model_backfilled_dates": [],
     "model_backfilled": 0
   },
-  "machine_id": "mac-m1-local",
+  "machine_id": "mac-m3-local",
   "machines": [
     "mac-m1-local",
     "mac-m3-local",
@@ -37,8 +37,8 @@
     {
       "tool": "Codex",
       "history": "2026-01-08 to 2026-12-01",
-      "cost": 173379.04848387,
-      "total_tokens": 279892425088,
+      "cost": 173380.32899427,
+      "total_tokens": 279893099695,
       "models": [
         {
           "model": "gpt-5.6-sol",
@@ -118,16 +118,16 @@
         },
         {
           "model": "gpt-6.2-astra",
-          "tokens": 8183441846,
-          "cost": 4131.6936468,
+          "tokens": 8184116453,
+          "cost": 4132.9741572,
           "components_complete": true,
           "raw_models": [
             "gpt-6.2-astra"
           ],
           "pricing_provenance": "pinned-ledger",
-          "input": 76363600,
-          "output": 7019029,
-          "cache_read": 8100059217,
+          "input": 76473526,
+          "output": 7023454,
+          "cache_read": 8100619473,
           "cache_write": 0,
           "cache_create": 0,
           "reasoning": 1665803,
@@ -455,22 +455,22 @@
     {
       "tool": "Claude Code",
       "history": "2026-04-08 to 2026-12-01",
-      "cost": 177696.99126731,
-      "total_tokens": 51629881104,
+      "cost": 177703.62514196,
+      "total_tokens": 51638045182,
       "models": [
         {
           "model": "claude-opus-5-5",
-          "tokens": 19569281891,
-          "cost": 79281.07678640001,
+          "tokens": 19575538952,
+          "cost": 79285.53518880002,
           "components_complete": true,
           "raw_models": [
             "claude-opus-5-5"
           ],
           "pricing_provenance": "pinned-ledger",
-          "input": 19475349041,
-          "output": 68259586,
-          "cache_read": 23724462,
-          "cache_write": 1948802,
+          "input": 19475349097,
+          "output": 68286255,
+          "cache_read": 29396729,
+          "cache_write": 2506871,
           "canonical_model": "claude-opus-5-5",
           "pricing_version": "2026-11-20.v1",
           "ownership_rule_version": "3"
@@ -500,17 +500,17 @@
         },
         {
           "model": "claude-opus-5",
-          "tokens": 8548677838,
-          "cost": 42939.19490150001,
+          "tokens": 8550584855,
+          "cost": 42941.37037375,
           "components_complete": true,
           "raw_models": [
             "claude-opus-5"
           ],
           "pricing_provenance": "pinned-ledger",
-          "input": 8537580499,
-          "output": 9933444,
-          "cache_read": 750963,
-          "cache_write": 412932,
+          "input": 8537580551,
+          "output": 9953591,
+          "cache_read": 2511150,
+          "cache_write": 539563,
           "canonical_model": "claude-opus-5",
           "pricing_version": "2026-11-20.v1",
           "ownership_rule_version": "3"
@@ -867,22 +867,22 @@
     {
       "tool": "One API",
       "history": "2026-07-13 to 2026-12-01",
-      "cost": 663.33471008,
-      "total_tokens": 44175961349,
-      "requests": 171020,
+      "cost": 663.4442578400001,
+      "total_tokens": 44178604483,
+      "requests": 171088,
       "models": [
         {
           "model": "deepseek-v4.1-flash-1017",
-          "tokens": 14480852112,
-          "cost": 106.26716296000002,
+          "tokens": 14480872235,
+          "cost": 106.27375136,
           "components_complete": true,
           "raw_models": [
             "deepseek-v4.1-flash-1017"
           ],
           "pricing_provenance": "oneapi-estimated",
-          "input": 429143855,
-          "output": 34226273,
-          "cache_read": 14017481984,
+          "input": 429148760,
+          "output": 34234323,
+          "cache_read": 14017489152,
           "cache_write": 0,
           "canonical_model": "deepseek-v4.1-flash-1017",
           "ownership_rule_version": "3"
@@ -923,8 +923,8 @@
         },
         {
           "model": "deepseek-v4-pro",
-          "tokens": 2558132679,
-          "cost": 122.26733680000004,
+          "tokens": 2559290620,
+          "cost": 122.33950512000004,
           "components_complete": true,
           "raw_models": [
             "deepseek-v4-pro"
@@ -933,9 +933,9 @@
             "1",
             "3"
           ],
-          "input": 34668476,
-          "output": 8961675,
-          "cache_read": 2514502528,
+          "input": 34714883,
+          "output": 8972153,
+          "cache_read": 2515603584,
           "cache_write": 0,
           "canonical_model": "deepseek-v4-pro"
         },
@@ -1085,15 +1085,15 @@
         },
         {
           "model": "deepseek-v4.1-flash-internal",
-          "tokens": 55144001,
-          "cost": 0.5621330400000001,
+          "tokens": 56221908,
+          "cost": 0.5771544800000001,
           "components_complete": true,
           "raw_models": [
             "deepseek-v4.1-flash-internal"
           ],
-          "input": 11245017,
-          "output": 886376,
-          "cache_read": 43012608,
+          "input": 11556106,
+          "output": 890058,
+          "cache_read": 43775744,
           "cache_write": 0,
           "canonical_model": "deepseek-v4.1-flash-internal",
           "ownership_rule_version": "3"
@@ -1240,15 +1240,15 @@
         },
         {
           "model": "glm-5.3-flash",
-          "tokens": 1973724,
-          "cost": 0.09528568000000001,
+          "tokens": 2360887,
+          "cost": 0.11105528,
           "components_complete": true,
           "raw_models": [
             "glm-5.3-flash"
           ],
-          "input": 186597,
-          "output": 46775,
-          "cache_read": 1740352,
+          "input": 212760,
+          "output": 50143,
+          "cache_read": 2097984,
           "cache_write": 0,
           "canonical_model": "glm-5.3-flash",
           "ownership_rule_version": "3"
@@ -1487,25 +1487,25 @@
     },
     "claude": {
       "status": "fresh",
-      "attempted_at": "2026-11-30T16:03:30-08:00",
-      "last_success_at": "2026-11-30T16:03:30-08:00",
+      "attempted_at": "2026-12-01T00:35:43-08:00",
+      "last_success_at": "2026-12-01T00:35:43-08:00",
       "window_end": "2026-12-01",
       "lag_days": 0,
       "error": ""
     },
     "cursor": {
       "status": "fresh",
-      "attempted_at": "2026-11-30T16:03:30-08:00",
-      "last_success_at": "2026-11-30T16:03:30-08:00",
+      "attempted_at": "2026-12-01T00:35:43-08:00",
+      "last_success_at": "2026-12-01T00:35:43-08:00",
       "window_end": "2026-12-01",
       "lag_days": 0,
       "error": "",
-      "last_event_day": "2026-11-30"
+      "last_event_day": "2026-12-01"
     },
     "oneapi": {
       "status": "fresh",
-      "attempted_at": "2026-11-30T16:03:30-08:00",
-      "last_success_at": "2026-11-30T16:03:30-08:00",
+      "attempted_at": "2026-12-01T00:35:43-08:00",
+      "last_success_at": "2026-12-01T00:35:43-08:00",
       "window_end": "2026-12-01",
       "lag_days": 0,
       "error": ""
@@ -1515,8 +1515,8 @@
     "available": true,
     "complete": true,
     "accounting_version": 2,
-    "captured_at": "2026-12-01T08:03:29.915725+08:00",
-    "snapshot_id": "sha256:402c58c5454cc7ceb24e7f64c2448dfbcce8d9dbd58472f62d563e174b6b578c",
+    "captured_at": "2026-12-01T16:35:43.334909+08:00",
+    "snapshot_id": "sha256:a87cec3d33319f948a06c89a0ec563de0030db01bbd1875fd5121ca0c245e0ec",
     "scope": {
       "kind": "account",
       "scope_id": "oneapi:self",
@@ -1527,8 +1527,8 @@
     "ownership_rule": "codex_family_to_codex_claude_family_to_claude_remainder_to_oneapi",
     "ownership_rule_version": 3,
     "timezone": "Asia/Shanghai",
-    "request_count": 97874,
-    "included_request_count": 97874,
+    "request_count": 98010,
+    "included_request_count": 98010,
     "window": {
       "start": "2026-11-01",
       "end": "2026-12-01",
@@ -1541,9 +1541,9 @@
       "last": "2026-12-01"
     },
     "raw_totals": {
-      "total_tokens": 23765386660,
-      "quota": 12621413774,
-      "requests": 97874
+      "total_tokens": 23776868479,
+      "quota": 12627037916,
+      "requests": 98010
     },
     "excluded": {},
     "unclassified": {
@@ -1552,15 +1552,15 @@
       "quota": 0
     },
     "totals": {
-      "input_tokens": 1479903178,
-      "output_tokens": 125481918,
-      "cache_read_tokens": 42570576221,
+      "input_tokens": 1480291742,
+      "output_tokens": 125507496,
+      "cache_read_tokens": 42572805213,
       "cache_write_tokens": 32,
-      "total_tokens": 44175961349,
-      "quota": 1184526268,
-      "cost_cny": 4738.105072,
-      "cost_usd": 663.33471008,
-      "requests": 171020
+      "total_tokens": 44178604483,
+      "quota": 1184721889,
+      "cost_cny": 4738.887556,
+      "cost_usd": 663.4442578400001,
+      "requests": 171088
     },
     "daily_timeline": [
       {
@@ -9539,9 +9539,9 @@
         "cache_read": 67202816,
         "cache_write": 0,
         "requests": 645,
-        "quota": 2305104,
-        "cost_cny": 9.220416,
-        "cost_usd": 1.2908582400000002,
+        "quota": 2305365,
+        "cost_cny": 9.22146,
+        "cost_usd": 1.2910044000000003,
         "model_breakdowns": [
           {
             "model": "deepseek-v4.1-flash-1017",
@@ -9558,8 +9558,8 @@
             "cache_write_tokens": 0,
             "total_tokens": 66380356,
             "count": 508,
-            "quota_total": 1916939,
-            "cost_usd": 1.07348584,
+            "quota_total": 1917200,
+            "cost_usd": 1.0736320000000001,
             "key2_tokens": 34617015,
             "pricing_provenance": "oneapi-estimated"
           },
@@ -9786,9 +9786,9 @@
         "cache_read": 39242240,
         "cache_write": 0,
         "requests": 841,
-        "quota": 5582888,
-        "cost_cny": 22.331552,
-        "cost_usd": 3.12641728,
+        "quota": 5582905,
+        "cost_cny": 22.33162,
+        "cost_usd": 3.1264268000000004,
         "model_breakdowns": [
           {
             "model": "deepseek-v4-flash-vision-exp-internal",
@@ -9861,8 +9861,8 @@
             "cache_write_tokens": 0,
             "total_tokens": 3716704,
             "count": 98,
-            "quota_total": 355325,
-            "cost_usd": 0.19898200000000002,
+            "quota_total": 355342,
+            "cost_usd": 0.19899152,
             "key2_tokens": 2373247,
             "pricing_provenance": "oneapi-estimated"
           },
@@ -9967,9 +9967,9 @@
         "cache_read": 39066048,
         "cache_write": 0,
         "requests": 597,
-        "quota": 6096333,
-        "cost_cny": 24.385332,
-        "cost_usd": 3.41394648,
+        "quota": 6096444,
+        "cost_cny": 24.385776,
+        "cost_usd": 3.4140086400000005,
         "model_breakdowns": [
           {
             "model": "deepseek-v4.1-flash-1017",
@@ -9986,8 +9986,8 @@
             "cache_write_tokens": 0,
             "total_tokens": 18495188,
             "count": 78,
-            "quota_total": 761587,
-            "cost_usd": 0.42648872000000004,
+            "quota_total": 761698,
+            "cost_usd": 0.42655088,
             "key2_tokens": 14773329,
             "pricing_provenance": "oneapi-estimated"
           },
@@ -10130,9 +10130,9 @@
         "cache_read": 126642752,
         "cache_write": 0,
         "requests": 2046,
-        "quota": 8996924,
-        "cost_cny": 35.987696,
-        "cost_usd": 5.038277440000001,
+        "quota": 8996958,
+        "cost_cny": 35.987832,
+        "cost_usd": 5.0382964800000005,
         "model_breakdowns": [
           {
             "model": "ernie-5.5-flash-preview",
@@ -10169,8 +10169,8 @@
             "cache_write_tokens": 0,
             "total_tokens": 37182997,
             "count": 458,
-            "quota_total": 1322760,
-            "cost_usd": 0.7407456,
+            "quota_total": 1322794,
+            "cost_usd": 0.7407646400000001,
             "key2_tokens": 4570952,
             "pricing_provenance": "oneapi-estimated"
           },
@@ -10472,9 +10472,9 @@
         "cache_read": 23124416,
         "cache_write": 0,
         "requests": 567,
-        "quota": 5448772,
-        "cost_cny": 21.795088,
-        "cost_usd": 3.05131232,
+        "quota": 5448777,
+        "cost_cny": 21.795108,
+        "cost_usd": 3.05131512,
         "model_breakdowns": [
           {
             "model": "deepseek-v4-flash-vision-exp-internal",
@@ -10583,8 +10583,8 @@
             "cache_write_tokens": 0,
             "total_tokens": 1409251,
             "count": 53,
-            "quota_total": 211741,
-            "cost_usd": 0.11857496000000002,
+            "quota_total": 211746,
+            "cost_usd": 0.11857776,
             "key2_tokens": 598977,
             "pricing_provenance": "oneapi-estimated"
           },
@@ -10689,9 +10689,9 @@
         "cache_read": 13039616,
         "cache_write": 0,
         "requests": 50,
-        "quota": 576941,
-        "cost_cny": 2.307764,
-        "cost_usd": 0.32308696000000003,
+        "quota": 577043,
+        "cost_cny": 2.308172,
+        "cost_usd": 0.32314408,
         "model_breakdowns": [
           {
             "model": "deepseek-v4.1-flash-1017",
@@ -10708,8 +10708,8 @@
             "cache_write_tokens": 0,
             "total_tokens": 14519325,
             "count": 38,
-            "quota_total": 484907,
-            "cost_usd": 0.27154792,
+            "quota_total": 485009,
+            "cost_usd": 0.27160504,
             "key2_tokens": 13622032,
             "pricing_provenance": "oneapi-estimated"
           },
@@ -10760,9 +10760,9 @@
         "cache_read": 6073472,
         "cache_write": 0,
         "requests": 189,
-        "quota": 182068,
-        "cost_cny": 0.728272,
-        "cost_usd": 0.10195808000000002,
+        "quota": 182118,
+        "cost_cny": 0.728472,
+        "cost_usd": 0.10198608,
         "model_breakdowns": [
           {
             "model": "deepseek-v4.1-flash-1017",
@@ -10779,8 +10779,8 @@
             "cache_write_tokens": 0,
             "total_tokens": 6883848,
             "count": 185,
-            "quota_total": 181820,
-            "cost_usd": 0.10181920000000001,
+            "quota_total": 181870,
+            "cost_usd": 0.10184720000000001,
             "key2_tokens": 6737775,
             "pricing_provenance": "oneapi-estimated"
           },
@@ -10813,9 +10813,9 @@
         "cache_read": 104930816,
         "cache_write": 0,
         "requests": 1165,
-        "quota": 6864198,
-        "cost_cny": 27.456792,
-        "cost_usd": 3.8439508800000004,
+        "quota": 6864750,
+        "cost_cny": 27.459,
+        "cost_usd": 3.8442600000000002,
         "model_breakdowns": [
           {
             "model": "deepseek-v4.1-flash-1017",
@@ -10832,8 +10832,8 @@
             "cache_write_tokens": 0,
             "total_tokens": 79194363,
             "count": 390,
-            "quota_total": 2172753,
-            "cost_usd": 1.2167416800000002,
+            "quota_total": 2173305,
+            "cost_usd": 1.2170508000000002,
             "key2_tokens": 73358130,
             "pricing_provenance": "oneapi-estimated"
           },
@@ -10994,9 +10994,9 @@
         "cache_read": 88560192,
         "cache_write": 0,
         "requests": 1223,
-        "quota": 5511923,
-        "cost_cny": 22.047692,
-        "cost_usd": 3.0866768800000006,
+        "quota": 5512252,
+        "cost_cny": 22.049008,
+        "cost_usd": 3.0868611200000005,
         "model_breakdowns": [
           {
             "model": "deepseek-v4.1-flash-1017",
@@ -11013,8 +11013,8 @@
             "cache_write_tokens": 0,
             "total_tokens": 59358144,
             "count": 569,
-            "quota_total": 1686238,
-            "cost_usd": 0.94429328,
+            "quota_total": 1686567,
+            "cost_usd": 0.9444775200000001,
             "key2_tokens": 43651891,
             "pricing_provenance": "oneapi-estimated"
           },
@@ -11157,9 +11157,9 @@
         "cache_read": 140743640,
         "cache_write": 0,
         "requests": 1411,
-        "quota": 63030996,
-        "cost_cny": 252.123984,
-        "cost_usd": 35.297357760000004,
+        "quota": 63031029,
+        "cost_cny": 252.124116,
+        "cost_usd": 35.29737624,
         "model_breakdowns": [
           {
             "model": "gemini 4 hydrogen",
@@ -11232,8 +11232,8 @@
             "cache_write_tokens": 0,
             "total_tokens": 12162058,
             "count": 194,
-            "quota_total": 708612,
-            "cost_usd": 0.3968227200000001,
+            "quota_total": 708645,
+            "cost_usd": 0.3968412,
             "key2_tokens": 4358195,
             "pricing_provenance": "oneapi-estimated"
           },
@@ -11472,9 +11472,9 @@
         "cache_read": 43226234,
         "cache_write": 0,
         "requests": 523,
-        "quota": 19710510,
-        "cost_cny": 78.84204,
-        "cost_usd": 11.037885600000001,
+        "quota": 19710517,
+        "cost_cny": 78.842068,
+        "cost_usd": 11.03788952,
         "model_breakdowns": [
           {
             "model": "gemini 4 neon",
@@ -11619,8 +11619,8 @@
             "cache_write_tokens": 0,
             "total_tokens": 934566,
             "count": 18,
-            "quota_total": 40543,
-            "cost_usd": 0.022704080000000005,
+            "quota_total": 40550,
+            "cost_usd": 0.022708000000000002,
             "key2_tokens": 852521,
             "pricing_provenance": "oneapi-estimated"
           },
@@ -11814,9 +11814,9 @@
         "cache_read": 43013491,
         "cache_write": 0,
         "requests": 188,
-        "quota": 763261,
-        "cost_cny": 3.053044,
-        "cost_usd": 0.42742616,
+        "quota": 763466,
+        "cost_cny": 3.053864,
+        "cost_usd": 0.42754096,
         "model_breakdowns": [
           {
             "model": "deepseek-v4.1-flash-1017",
@@ -11833,8 +11833,8 @@
             "cache_write_tokens": 0,
             "total_tokens": 30385656,
             "count": 86,
-            "quota_total": 740707,
-            "cost_usd": 0.41479592000000004,
+            "quota_total": 740912,
+            "cost_usd": 0.41491072000000007,
             "key2_tokens": 27310518,
             "pricing_provenance": "oneapi-estimated"
           },
@@ -11887,9 +11887,9 @@
         "cache_read": 28135939,
         "cache_write": 0,
         "requests": 172,
-        "quota": 459727,
-        "cost_cny": 1.838908,
-        "cost_usd": 0.25744712000000003,
+        "quota": 459831,
+        "cost_cny": 1.839324,
+        "cost_usd": 0.25750536,
         "model_breakdowns": [
           {
             "model": "gemini 4 neon",
@@ -11926,8 +11926,8 @@
             "cache_write_tokens": 0,
             "total_tokens": 15288107,
             "count": 99,
-            "quota_total": 440544,
-            "cost_usd": 0.24670464000000003,
+            "quota_total": 440648,
+            "cost_usd": 0.24676288000000002,
             "key2_tokens": 13857254,
             "pricing_provenance": "oneapi-estimated"
           },
@@ -11960,9 +11960,9 @@
         "cache_read": 9389584,
         "cache_write": 0,
         "requests": 224,
-        "quota": 5670306,
-        "cost_cny": 22.681224,
-        "cost_usd": 3.17537136,
+        "quota": 5670311,
+        "cost_cny": 22.681244,
+        "cost_usd": 3.17537416,
         "model_breakdowns": [
           {
             "model": "deepseek-v4-pro",
@@ -12051,8 +12051,8 @@
             "cache_write_tokens": 0,
             "total_tokens": 738308,
             "count": 26,
-            "quota_total": 57576,
-            "cost_usd": 0.03224256,
+            "quota_total": 57581,
+            "cost_usd": 0.03224536,
             "key2_tokens": 598343,
             "pricing_provenance": "oneapi-estimated"
           },
@@ -12117,15 +12117,15 @@
       },
       {
         "date": "2026-12-01",
-        "tokens": 15322950,
-        "input": 2023642,
-        "output": 38764,
-        "cache_read": 13260544,
+        "tokens": 17966084,
+        "input": 2412206,
+        "output": 64342,
+        "cache_read": 15489536,
         "cache_write": 0,
-        "requests": 42,
-        "quota": 514176,
-        "cost_cny": 2.056704,
-        "cost_usd": 0.28793856,
+        "requests": 110,
+        "quota": 707982,
+        "cost_cny": 2.831928,
+        "cost_usd": 0.39646992000000003,
         "model_breakdowns": [
           {
             "model": "deepseek-v4.1-flash-1017",
@@ -12136,16 +12136,70 @@
             ],
             "ownership": "oneapi",
             "ownership_rule_version": 3,
-            "input_tokens": 2023642,
-            "output_tokens": 38764,
-            "cache_read_tokens": 13260544,
+            "input_tokens": 2028547,
+            "output_tokens": 46814,
+            "cache_read_tokens": 13267712,
             "cache_write_tokens": 0,
-            "total_tokens": 15322950,
-            "count": 42,
-            "quota_total": 514176,
-            "cost_usd": 0.28793856,
+            "total_tokens": 15343073,
+            "count": 44,
+            "quota_total": 524126,
+            "cost_usd": 0.29351056000000003,
             "key2_tokens": 14343650,
             "pricing_provenance": "oneapi-estimated"
+          },
+          {
+            "model": "deepseek-v4-pro",
+            "canonical_model": "deepseek-v4-pro",
+            "raw_model": "deepseek-v4-pro",
+            "raw_models": [
+              "deepseek-v4-pro"
+            ],
+            "ownership": "oneapi",
+            "ownership_rule_version": 3,
+            "input_tokens": 46407,
+            "output_tokens": 10478,
+            "cache_read_tokens": 1101056,
+            "cache_write_tokens": 0,
+            "total_tokens": 1157941,
+            "count": 25,
+            "quota_total": 128872,
+            "cost_usd": 0.07216832
+          },
+          {
+            "model": "deepseek-v4.1-flash-internal",
+            "canonical_model": "deepseek-v4.1-flash-internal",
+            "raw_model": "deepseek-v4.1-flash-internal",
+            "raw_models": [
+              "deepseek-v4.1-flash-internal"
+            ],
+            "ownership": "oneapi",
+            "ownership_rule_version": 3,
+            "input_tokens": 311089,
+            "output_tokens": 3682,
+            "cache_read_tokens": 763136,
+            "cache_write_tokens": 0,
+            "total_tokens": 1077907,
+            "count": 29,
+            "quota_total": 26824,
+            "cost_usd": 0.015021440000000002
+          },
+          {
+            "model": "glm-5.3-flash",
+            "canonical_model": "glm-5.3-flash",
+            "raw_model": "glm-5.3-flash",
+            "raw_models": [
+              "glm-5.3-flash"
+            ],
+            "ownership": "oneapi",
+            "ownership_rule_version": 3,
+            "input_tokens": 26163,
+            "output_tokens": 3368,
+            "cache_read_tokens": 357632,
+            "cache_write_tokens": 0,
+            "total_tokens": 387163,
+            "count": 12,
+            "quota_total": 28160,
+            "cost_usd": 0.0157696
           }
         ],
         "source": "oneapi"
@@ -12167,15 +12221,15 @@
         "last": "2026-12-01"
       },
       "totals": {
-        "input_tokens": 16333422456,
-        "output_tokens": 62822828,
-        "cache_read_tokens": 24475425,
-        "cache_create_tokens": 2361734,
-        "total_tokens": 16423082443,
-        "quota": 11731529824,
-        "cost_cny": 46926.119296,
-        "cost_usd": 6569.65670144,
-        "requests": 54237
+        "input_tokens": 16333422564,
+        "output_tokens": 62869644,
+        "cache_read_tokens": 31907879,
+        "cache_create_tokens": 3046434,
+        "total_tokens": 16431246521,
+        "quota": 11736711838,
+        "cost_cny": 46946.847352,
+        "cost_usd": 6572.55862928,
+        "requests": 54286
       },
       "daily_timeline": [
         {
@@ -18388,15 +18442,15 @@
         },
         {
           "date": "2026-12-01",
-          "tokens": 25978382,
-          "input": 184,
-          "output": 304934,
-          "cache_read": 23724462,
-          "cache_create": 1948802,
-          "requests": 83,
-          "quota": 16267419,
-          "cost_cny": 65.069676,
-          "cost_usd": 9.10975464,
+          "tokens": 34142460,
+          "input": 292,
+          "output": 351750,
+          "cache_read": 31156916,
+          "cache_create": 2633502,
+          "requests": 132,
+          "quota": 21449433,
+          "cost_cny": 85.797732,
+          "cost_usd": 12.011682480000001,
           "model_breakdowns": [
             {
               "model": "claude-opus-5-5",
@@ -18407,16 +18461,34 @@
               ],
               "ownership": "claude",
               "ownership_rule_version": 3,
-              "input_tokens": 184,
-              "output_tokens": 304934,
-              "cache_read_tokens": 23724462,
-              "cache_write_tokens": 1948802,
-              "total_tokens": 25978382,
-              "count": 83,
-              "quota_total": 16267419,
-              "cost_usd": 9.10975464,
-              "key2_tokens": 24032863,
+              "input_tokens": 240,
+              "output_tokens": 331603,
+              "cache_read_tokens": 29396729,
+              "cache_write_tokens": 2506871,
+              "total_tokens": 32235443,
+              "count": 106,
+              "quota_total": 20436158,
+              "cost_usd": 11.44424848,
+              "key2_tokens": 29744683,
               "pricing_provenance": "oneapi-estimated"
+            },
+            {
+              "model": "claude-opus-5",
+              "canonical_model": "claude-opus-5",
+              "raw_model": "claude-opus-5",
+              "raw_models": [
+                "claude-opus-5"
+              ],
+              "ownership": "claude",
+              "ownership_rule_version": 3,
+              "input_tokens": 52,
+              "output_tokens": 20147,
+              "cache_read_tokens": 1760187,
+              "cache_write_tokens": 126631,
+              "total_tokens": 1907017,
+              "count": 26,
+              "quota_total": 1013275,
+              "cost_usd": 0.567434
             }
           ]
         }
@@ -18438,14 +18510,14 @@
         "last": "2026-12-01"
       },
       "totals": {
-        "input_tokens": 169410528,
-        "output_tokens": 4673219,
-        "cache_read_tokens": 1229643698,
-        "total_tokens": 1403727445,
-        "quota": 638621849,
-        "cost_cny": 2554.487396,
-        "cost_usd": 357.62823544,
-        "requests": 10929
+        "input_tokens": 169520454,
+        "output_tokens": 4677644,
+        "cache_read_tokens": 1230203954,
+        "total_tokens": 1404402052,
+        "quota": 638868356,
+        "cost_cny": 2555.473424,
+        "cost_usd": 357.76627936,
+        "requests": 10948
       },
       "daily_timeline": [
         {
@@ -23955,15 +24027,33 @@
         },
         {
           "date": "2026-12-01",
-          "tokens": 22683,
-          "input": 13250,
-          "output": 9433,
-          "cache_read": 0,
-          "requests": 6,
-          "quota": 67237,
-          "cost_cny": 0.268948,
-          "cost_usd": 0.03765272000000001,
+          "tokens": 697290,
+          "input": 123176,
+          "output": 13858,
+          "cache_read": 560256,
+          "requests": 25,
+          "quota": 313744,
+          "cost_cny": 1.254976,
+          "cost_usd": 0.17569664000000004,
           "model_breakdowns": [
+            {
+              "model": "gpt-6.2-astra",
+              "canonical_model": "gpt-6.2-astra",
+              "raw_model": "gpt-6.2-astra",
+              "raw_models": [
+                "gpt-6.2-astra"
+              ],
+              "ownership": "codex",
+              "ownership_rule_version": 3,
+              "input_tokens": 109926,
+              "output_tokens": 4425,
+              "cache_read_tokens": 560256,
+              "cache_write_tokens": 0,
+              "total_tokens": 674607,
+              "count": 19,
+              "quota_total": 246507,
+              "cost_usd": 0.13804392000000001
+            },
             {
               "model": "gpt-image-2.5-sunburst",
               "canonical_model": "gpt-image-2.5-sunburst",
@@ -23999,11 +24089,11 @@
         "start": "2026-11-01",
         "end": "2026-12-01"
       },
-      "requests": 21328,
-      "total_tokens": 8239930319,
-      "estimated_quota": 5138418030,
-      "estimated_cost_cny": 20553.67212,
-      "estimated_cost_usd": 2877.5140968,
+      "requests": 21340,
+      "total_tokens": 8245642139,
+      "estimated_quota": 5142249666,
+      "estimated_cost_cny": 20568.998664,
+      "estimated_cost_usd": 2879.65981296,
       "unpriced_models": [
         "Gemini 4 Argon",
         "Gemini 4 Carbon",
@@ -24014,10 +24104,10 @@
     "legacy_comate": {
       "included": true,
       "history": {
-        "first": "2026-07-13",
-        "last": "2026-07-15"
+        "first": "",
+        "last": ""
       },
-      "total_tokens": 2756710,
+      "total_tokens": 0,
       "note": "Local Comate context deltas are retained only for dates without One API gateway coverage."
     }
   },
@@ -57183,7 +57273,7 @@
       "cursor_cache_read": 0,
       "cursor_output": 0,
       "oneapi_tokens": 72671268,
-      "oneapi_cost": 1.2908582400000002,
+      "oneapi_cost": 1.2910044000000003,
       "oneapi_input": 4927109,
       "oneapi_cache_read": 67202816,
       "oneapi_cache_write": 0,
@@ -57404,7 +57494,7 @@
         {
           "model": "deepseek-v4.1-flash-1017",
           "tokens": 66380356,
-          "cost": 1.07348584,
+          "cost": 1.0736320000000001,
           "components_complete": true,
           "raw_models": [
             "deepseek-v4.1-flash-1017"
@@ -57479,7 +57569,7 @@
         }
       ],
       "total_tokens": 3052087481,
-      "total_cost": 5550.58429326,
+      "total_cost": 5550.584439419999,
       "codex_snapshot_complete": false,
       "codex_pricing_complete": true,
       "codex_pricing_version": "2026-11-20.v1",
@@ -57799,7 +57889,7 @@
       "cursor_cache_read": 0,
       "cursor_output": 0,
       "oneapi_tokens": 45424740,
-      "oneapi_cost": 3.12641728,
+      "oneapi_cost": 3.1264268000000004,
       "oneapi_input": 5234198,
       "oneapi_cache_read": 39242240,
       "oneapi_cache_write": 0,
@@ -58030,7 +58120,7 @@
         {
           "model": "deepseek-v4.1-flash-1017",
           "tokens": 3716704,
-          "cost": 0.19898200000000002,
+          "cost": 0.19899152,
           "components_complete": true,
           "raw_models": [
             "deepseek-v4.1-flash-1017"
@@ -58120,7 +58210,7 @@
         }
       ],
       "total_tokens": 1653896737,
-      "total_cost": 3923.6699569999996,
+      "total_cost": 3923.6699665199994,
       "codex_snapshot_complete": false,
       "codex_pricing_complete": true,
       "codex_pricing_version": "2026-11-20.v1",
@@ -58155,7 +58245,7 @@
       "cursor_cache_read": 0,
       "cursor_output": 0,
       "oneapi_tokens": 45406346,
-      "oneapi_cost": 3.41394648,
+      "oneapi_cost": 3.4140086400000005,
       "oneapi_input": 5699196,
       "oneapi_cache_read": 39066048,
       "oneapi_cache_write": 0,
@@ -58340,7 +58430,7 @@
         {
           "model": "deepseek-v4.1-flash-1017",
           "tokens": 18495188,
-          "cost": 0.42648872000000004,
+          "cost": 0.42655088,
           "components_complete": true,
           "raw_models": [
             "deepseek-v4.1-flash-1017"
@@ -58461,7 +58551,7 @@
         }
       ],
       "total_tokens": 2574555621,
-      "total_cost": 3372.2780307599996,
+      "total_cost": 3372.2780929199994,
       "codex_snapshot_complete": false,
       "codex_pricing_complete": true,
       "codex_pricing_version": "2026-11-20.v1",
@@ -58496,7 +58586,7 @@
       "cursor_cache_read": 0,
       "cursor_output": 0,
       "oneapi_tokens": 134982819,
-      "oneapi_cost": 5.038277440000001,
+      "oneapi_cost": 5.0382964800000005,
       "oneapi_input": 7044949,
       "oneapi_cache_read": 126642752,
       "oneapi_cache_write": 0,
@@ -58771,7 +58861,7 @@
         {
           "model": "deepseek-v4.1-flash-1017",
           "tokens": 37182997,
-          "cost": 0.7407456,
+          "cost": 0.7407646400000001,
           "components_complete": true,
           "raw_models": [
             "deepseek-v4.1-flash-1017"
@@ -58891,7 +58981,7 @@
         }
       ],
       "total_tokens": 1942659113,
-      "total_cost": 4644.562070239999,
+      "total_cost": 4644.56208928,
       "codex_snapshot_complete": false,
       "codex_pricing_complete": true,
       "codex_pricing_version": "2026-11-20.v1",
@@ -59302,7 +59392,7 @@
       "cursor_cache_read": 0,
       "cursor_output": 0,
       "oneapi_tokens": 28077398,
-      "oneapi_cost": 3.05131232,
+      "oneapi_cost": 3.05131512,
       "oneapi_input": 4226070,
       "oneapi_cache_read": 23124416,
       "oneapi_cache_write": 0,
@@ -59582,7 +59672,7 @@
         {
           "model": "deepseek-v4.1-flash-1017",
           "tokens": 1409251,
-          "cost": 0.11857496000000002,
+          "cost": 0.11857776,
           "components_complete": true,
           "raw_models": [
             "deepseek-v4.1-flash-1017"
@@ -59672,7 +59762,7 @@
         }
       ],
       "total_tokens": 2253164558,
-      "total_cost": 6161.9114739,
+      "total_cost": 6161.9114767,
       "codex_snapshot_complete": false,
       "codex_pricing_complete": true,
       "codex_pricing_version": "2026-11-20.v1",
@@ -59707,7 +59797,7 @@
       "cursor_cache_read": 0,
       "cursor_output": 0,
       "oneapi_tokens": 14731692,
-      "oneapi_cost": 0.32308696000000003,
+      "oneapi_cost": 0.32314408,
       "oneapi_input": 1650483,
       "oneapi_cache_read": 13039616,
       "oneapi_cache_write": 0,
@@ -59841,7 +59931,7 @@
         {
           "model": "deepseek-v4.1-flash-1017",
           "tokens": 14519325,
-          "cost": 0.27154792,
+          "cost": 0.27160504,
           "components_complete": true,
           "raw_models": [
             "deepseek-v4.1-flash-1017"
@@ -59886,7 +59976,7 @@
         }
       ],
       "total_tokens": 272842960,
-      "total_cost": 1028.15651456,
+      "total_cost": 1028.15657168,
       "claude_snapshot_complete": true,
       "claude_pricing_version": "2026-11-20.v1",
       "claude_pricing_complete": true,
@@ -59917,7 +60007,7 @@
       "cursor_cache_read": 0,
       "cursor_output": 0,
       "oneapi_tokens": 6889324,
-      "oneapi_cost": 0.10195808000000002,
+      "oneapi_cost": 0.10198608,
       "oneapi_input": 676095,
       "oneapi_cache_read": 6073472,
       "oneapi_cache_write": 0,
@@ -59982,7 +60072,7 @@
         {
           "model": "deepseek-v4.1-flash-1017",
           "tokens": 6883848,
-          "cost": 0.10181920000000001,
+          "cost": 0.10184720000000001,
           "components_complete": true,
           "raw_models": [
             "deepseek-v4.1-flash-1017"
@@ -60012,7 +60102,7 @@
         }
       ],
       "total_tokens": 12714629,
-      "total_cost": 29.59330108,
+      "total_cost": 29.59332908,
       "claude_snapshot_complete": true,
       "claude_pricing_version": "2026-11-20.v1",
       "claude_pricing_complete": true,
@@ -60039,7 +60129,7 @@
       "cursor_cache_read": 0,
       "cursor_output": 0,
       "oneapi_tokens": 115595153,
-      "oneapi_cost": 3.8439508800000004,
+      "oneapi_cost": 3.8442600000000002,
       "oneapi_input": 9514187,
       "oneapi_cache_read": 104930816,
       "oneapi_cache_write": 0,
@@ -60239,7 +60329,7 @@
         {
           "model": "deepseek-v4.1-flash-1017",
           "tokens": 79194363,
-          "cost": 1.2167416800000002,
+          "cost": 1.2170508000000002,
           "components_complete": true,
           "raw_models": [
             "deepseek-v4.1-flash-1017"
@@ -60375,7 +60465,7 @@
         }
       ],
       "total_tokens": 3240781481,
-      "total_cost": 6773.70641452,
+      "total_cost": 6773.70672364,
       "codex_snapshot_complete": false,
       "codex_pricing_complete": true,
       "codex_pricing_version": "2026-11-20.v1",
@@ -60410,7 +60500,7 @@
       "cursor_cache_read": 0,
       "cursor_output": 0,
       "oneapi_tokens": 98756879,
-      "oneapi_cost": 3.0866768800000006,
+      "oneapi_cost": 3.0868611200000005,
       "oneapi_input": 8974593,
       "oneapi_cache_read": 88560192,
       "oneapi_cache_write": 0,
@@ -60646,7 +60736,7 @@
         {
           "model": "deepseek-v4.1-flash-1017",
           "tokens": 59358144,
-          "cost": 0.94429328,
+          "cost": 0.9444775200000001,
           "components_complete": true,
           "raw_models": [
             "deepseek-v4.1-flash-1017"
@@ -60767,7 +60857,7 @@
         }
       ],
       "total_tokens": 4645918595,
-      "total_cost": 7086.586735579999,
+      "total_cost": 7086.586919819999,
       "codex_snapshot_complete": true,
       "codex_pricing_complete": false,
       "codex_pricing_version": "2026-11-20.v1",
@@ -60802,7 +60892,7 @@
       "cursor_cache_read": 0,
       "cursor_output": 0,
       "oneapi_tokens": 160239956,
-      "oneapi_cost": 35.297357760000004,
+      "oneapi_cost": 35.29737624,
       "oneapi_input": 18397502,
       "oneapi_cache_read": 140743640,
       "oneapi_cache_write": 0,
@@ -61067,7 +61157,7 @@
         {
           "model": "deepseek-v4.1-flash-1017",
           "tokens": 12162058,
-          "cost": 0.3968227200000001,
+          "cost": 0.3968412,
           "components_complete": true,
           "raw_models": [
             "deepseek-v4.1-flash-1017"
@@ -61266,7 +61356,7 @@
         }
       ],
       "total_tokens": 3211603385,
-      "total_cost": 6570.899517079999,
+      "total_cost": 6570.899535559999,
       "codex_snapshot_complete": true,
       "codex_pricing_complete": false,
       "codex_pricing_version": "2026-11-20.v1",
@@ -61301,7 +61391,7 @@
       "cursor_cache_read": 0,
       "cursor_output": 0,
       "oneapi_tokens": 54618941,
-      "oneapi_cost": 11.037885600000001,
+      "oneapi_cost": 11.03788952,
       "oneapi_input": 10690962,
       "oneapi_cache_read": 43226234,
       "oneapi_cache_write": 0,
@@ -61573,7 +61663,7 @@
         {
           "model": "deepseek-v4.1-flash-1017",
           "tokens": 934566,
-          "cost": 0.022704080000000005,
+          "cost": 0.022708000000000002,
           "components_complete": true,
           "raw_models": [
             "deepseek-v4.1-flash-1017"
@@ -61603,7 +61693,7 @@
         }
       ],
       "total_tokens": 157091170,
-      "total_cost": 401.2733291,
+      "total_cost": 401.27333302,
       "codex_snapshot_complete": true,
       "codex_pricing_complete": true,
       "codex_pricing_version": "2026-11-20.v1",
@@ -61980,7 +62070,7 @@
       "cursor_cache_read": 0,
       "cursor_output": 0,
       "oneapi_tokens": 55726515,
-      "oneapi_cost": 0.42742616,
+      "oneapi_cost": 0.42754096,
       "oneapi_input": 12556908,
       "oneapi_cache_read": 43013491,
       "oneapi_cache_write": 0,
@@ -62028,7 +62118,7 @@
         {
           "model": "deepseek-v4.1-flash-1017",
           "tokens": 30385656,
-          "cost": 0.41479592000000004,
+          "cost": 0.41491072000000007,
           "components_complete": true,
           "raw_models": [
             "deepseek-v4.1-flash-1017"
@@ -62074,7 +62164,7 @@
         }
       ],
       "total_tokens": 57567738,
-      "total_cost": 9.85326916,
+      "total_cost": 9.85338396,
       "claude_snapshot_complete": true,
       "claude_pricing_version": "2026-11-20.v1",
       "claude_pricing_complete": true,
@@ -62101,7 +62191,7 @@
       "cursor_cache_read": 0,
       "cursor_output": 0,
       "oneapi_tokens": 32938559,
-      "oneapi_cost": 0.25744712000000003,
+      "oneapi_cost": 0.25750536,
       "oneapi_input": 4675513,
       "oneapi_cache_read": 28135939,
       "oneapi_cache_write": 0,
@@ -62165,7 +62255,7 @@
         {
           "model": "deepseek-v4.1-flash-1017",
           "tokens": 15288107,
-          "cost": 0.24670464000000003,
+          "cost": 0.24676288000000002,
           "components_complete": true,
           "raw_models": [
             "deepseek-v4.1-flash-1017"
@@ -62195,7 +62285,7 @@
         }
       ],
       "total_tokens": 60697674,
-      "total_cost": 112.02968311999997,
+      "total_cost": 112.02974135999997,
       "claude_snapshot_complete": true,
       "claude_pricing_version": "2026-11-20.v1",
       "claude_pricing_complete": true,
@@ -62222,7 +62312,7 @@
       "cursor_cache_read": 0,
       "cursor_output": 0,
       "oneapi_tokens": 11899838,
-      "oneapi_cost": 3.17537136,
+      "oneapi_cost": 3.17537416,
       "oneapi_input": 2336977,
       "oneapi_cache_read": 9389584,
       "oneapi_cache_write": 0,
@@ -62435,7 +62525,7 @@
         {
           "model": "deepseek-v4.1-flash-1017",
           "tokens": 738308,
-          "cost": 0.03224256,
+          "cost": 0.03224536,
           "components_complete": true,
           "raw_models": [
             "deepseek-v4.1-flash-1017"
@@ -62496,7 +62586,7 @@
         }
       ],
       "total_tokens": 42192516,
-      "total_cost": 37.38460058,
+      "total_cost": 37.384603379999994,
       "codex_snapshot_complete": true,
       "codex_pricing_complete": true,
       "codex_pricing_version": "2026-11-20.v1",
@@ -62512,32 +62602,49 @@
     },
     {
       "date": "2026-12-01",
-      "codex_tokens": 22683,
-      "codex_cost": 0.03765272000000001,
-      "codex_input": 13250,
-      "codex_cache_read": 0,
-      "codex_output": 9433,
+      "codex_tokens": 697290,
+      "codex_cost": 1.3181631200000001,
+      "codex_input": 123176,
+      "codex_cache_read": 560256,
+      "codex_output": 13858,
       "codex_reasoning": 0,
-      "claude_tokens": 25978382,
-      "claude_cost": 20.5883184,
-      "claude_input": 184,
-      "claude_cache_create": 1948802,
-      "claude_cache_read": 23724462,
-      "claude_output": 304934,
+      "claude_tokens": 34142460,
+      "claude_cost": 27.22219305,
+      "claude_input": 292,
+      "claude_cache_create": 2633502,
+      "claude_cache_read": 31156916,
+      "claude_output": 351750,
       "cursor_tokens": 0,
       "cursor_cost": 0.0,
       "cursor_input": 0,
       "cursor_cache_write": 0,
       "cursor_cache_read": 0,
       "cursor_output": 0,
-      "oneapi_tokens": 15322950,
-      "oneapi_cost": 0.28793856,
-      "oneapi_input": 2023642,
-      "oneapi_cache_read": 13260544,
+      "oneapi_tokens": 17966084,
+      "oneapi_cost": 0.39646992000000003,
+      "oneapi_input": 2412206,
+      "oneapi_cache_read": 15489536,
       "oneapi_cache_write": 0,
-      "oneapi_output": 38764,
-      "oneapi_requests": 42,
+      "oneapi_output": 64342,
+      "oneapi_requests": 110,
       "codex_models": [
+        {
+          "model": "gpt-6.2-astra",
+          "tokens": 674607,
+          "cost": 1.2805104,
+          "components_complete": true,
+          "raw_models": [
+            "gpt-6.2-astra"
+          ],
+          "pricing_provenance": "pinned-ledger",
+          "input": 109926,
+          "output": 4425,
+          "cache_read": 560256,
+          "cache_write": 0,
+          "canonical_model": "gpt-6.2-astra",
+          "pricing_version": "2026-11-20.v1",
+          "ownership_rule_version": "3"
+        },
         {
           "model": "gpt-image-2.5-sunburst",
           "tokens": 22683,
@@ -62557,18 +62664,35 @@
       "claude_models": [
         {
           "model": "claude-opus-5-5",
-          "tokens": 25978382,
-          "cost": 20.5883184,
+          "tokens": 32235443,
+          "cost": 25.046720800000003,
           "components_complete": true,
           "raw_models": [
             "claude-opus-5-5"
           ],
           "pricing_provenance": "pinned-ledger",
-          "input": 184,
-          "output": 304934,
-          "cache_read": 23724462,
-          "cache_write": 1948802,
+          "input": 240,
+          "output": 331603,
+          "cache_read": 29396729,
+          "cache_write": 2506871,
           "canonical_model": "claude-opus-5-5",
+          "pricing_version": "2026-11-20.v1",
+          "ownership_rule_version": "3"
+        },
+        {
+          "model": "claude-opus-5",
+          "tokens": 1907017,
+          "cost": 2.17547225,
+          "components_complete": true,
+          "raw_models": [
+            "claude-opus-5"
+          ],
+          "pricing_provenance": "pinned-ledger",
+          "input": 52,
+          "output": 20147,
+          "cache_read": 1760187,
+          "cache_write": 126631,
+          "canonical_model": "claude-opus-5",
           "pricing_version": "2026-11-20.v1",
           "ownership_rule_version": "3"
         }
@@ -62577,36 +62701,81 @@
       "oneapi_models": [
         {
           "model": "deepseek-v4.1-flash-1017",
-          "tokens": 15322950,
-          "cost": 0.28793856,
+          "tokens": 15343073,
+          "cost": 0.29351056000000003,
           "components_complete": true,
           "raw_models": [
             "deepseek-v4.1-flash-1017"
           ],
           "pricing_provenance": "oneapi-estimated",
-          "input": 2023642,
-          "output": 38764,
-          "cache_read": 13260544,
+          "input": 2028547,
+          "output": 46814,
+          "cache_read": 13267712,
           "cache_write": 0,
           "canonical_model": "deepseek-v4.1-flash-1017",
           "ownership_rule_version": "3"
+        },
+        {
+          "model": "deepseek-v4-pro",
+          "tokens": 1157941,
+          "cost": 0.07216832,
+          "components_complete": true,
+          "raw_models": [
+            "deepseek-v4-pro"
+          ],
+          "input": 46407,
+          "output": 10478,
+          "cache_read": 1101056,
+          "cache_write": 0,
+          "canonical_model": "deepseek-v4-pro",
+          "ownership_rule_version": "3"
+        },
+        {
+          "model": "deepseek-v4.1-flash-internal",
+          "tokens": 1077907,
+          "cost": 0.015021440000000002,
+          "components_complete": true,
+          "raw_models": [
+            "deepseek-v4.1-flash-internal"
+          ],
+          "input": 311089,
+          "output": 3682,
+          "cache_read": 763136,
+          "cache_write": 0,
+          "canonical_model": "deepseek-v4.1-flash-internal",
+          "ownership_rule_version": "3"
+        },
+        {
+          "model": "glm-5.3-flash",
+          "tokens": 387163,
+          "cost": 0.0157696,
+          "components_complete": true,
+          "raw_models": [
+            "glm-5.3-flash"
+          ],
+          "input": 26163,
+          "output": 3368,
+          "cache_read": 357632,
+          "cache_write": 0,
+          "canonical_model": "glm-5.3-flash",
+          "ownership_rule_version": "3"
         }
       ],
-      "total_tokens": 41324015,
-      "total_cost": 20.91390968,
+      "total_tokens": 52805834,
+      "total_cost": 28.93682609,
       "claude_snapshot_complete": true,
       "claude_pricing_version": "2026-11-20.v1",
       "claude_pricing_complete": true,
       "claude_pricing_provenance": "pinned-ledger",
       "codex_snapshot_complete": true,
-      "codex_pricing_version": "oneapi",
-      "codex_pricing_complete": true,
-      "codex_pricing_provenance": "oneapi"
+      "codex_pricing_version": "2026-11-20.v1",
+      "codex_pricing_complete": false,
+      "codex_pricing_provenance": "mixed-legacy"
     }
   ],
   "notes": {
     "token_breakdown": "Cards and tooltips show input, cache, and output tokens per tool. Codex cache = cache read; Claude cache = create + read; Cursor cache = write + read. Claude Code is collected from the One API gateway's Claude model family. Codex totals are the local ~/.codex rollout jsonl summed across public/machines/*.json plus the One API gateway's Codex model family (gateway-routed Codex traffic). Codex runs started with `codex exec --ephemeral` persist no session file and therefore cannot be recorded. One API includes only non-GPT/Codex and non-Claude model families from the gateway, such as Grok and DeepSeek. OpenCode calls made with the second One API key are logged under another account, so each Mac meters them from OpenCode's local database and the key-split ledger and adds them to the same model families. Historical local Comate context deltas are retained under One API only on dates without gateway coverage.",
-    "cost": "Codex and Claude Code costs are estimates at official API list prices, from the checked-in price ledger 2026-11-20.v1 (OpenAI and Anthropic pricing pages): every model's persisted input, output, and cache tokens are priced at standard rates, short-context for GPT, with GPT-5.6 Sol at its regular rate rather than its temporary promotion. The One API gateway reports no Claude cache hits, so all Claude input is priced as uncached, which overstates what the same traffic costs with prompt caching. Models without a list price, and days stored without per-model tokens, keep their recorded cost. Cursor costs come from the authenticated Dashboard API. One API shows the gateway's actual charge for its other models: quota at 250,000 units/CNY and ~0.14 USD/CNY; the second key's charge is estimated from this account's own quota per token for the same model in the same window. The gateway actually charged ¥50,486 for 2026-11-01 to 2026-12-01: Claude ¥46,926, Codex ¥2,554, other models ¥1,005 (the second key's share is estimated). Codex daily totals are SUMMED across public/machines/*.json plus the One API gateway's Codex model family; Claude Code and One API are account-level; each publish refreshes the latest 31-day One API window and keeps older days; Cursor refreshes the open account window and keeps its history when the Dashboard API is unavailable or returns incomplete pages; One API keeps its prior series when authentication fails or the usage statistics are incomplete.",
+    "cost": "Codex and Claude Code costs are estimates at official API list prices, from the checked-in price ledger 2026-11-20.v1 (OpenAI and Anthropic pricing pages): every model's persisted input, output, and cache tokens are priced at standard rates, short-context for GPT, with GPT-5.6 Sol at its regular rate rather than its temporary promotion. The One API gateway reports no Claude cache hits, so all Claude input is priced as uncached, which overstates what the same traffic costs with prompt caching. Models without a list price, and days stored without per-model tokens, keep their recorded cost. Cursor costs come from the authenticated Dashboard API. One API shows the gateway's actual charge for its other models: quota at 250,000 units/CNY and ~0.14 USD/CNY; the second key's charge is estimated from this account's own quota per token for the same model in the same window. The gateway actually charged ¥50,508 for 2026-11-01 to 2026-12-01: Claude ¥46,947, Codex ¥2,555, other models ¥1,006 (the second key's share is estimated). Codex daily totals are SUMMED across public/machines/*.json plus the One API gateway's Codex model family; Claude Code and One API are account-level; each publish refreshes the latest 31-day One API window and keeps older days; Cursor refreshes the open account window and keeps its history when the Dashboard API is unavailable or returns incomplete pages; One API keeps its prior series when authentication fails or the usage statistics are incomplete.",
     "merge": "Merged machine fragments: mac-m1-local, mac-m3-local, mac-m4-local, mac-wpd. Each Mac atomically updates machines/<id>.json. The first run seeds history; later runs re-collect mutable_from through today, while older dates and higher prior snapshots remain protected."
   }
 }
