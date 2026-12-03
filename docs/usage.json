@@ -1,9 +1,9 @@
 {
   "schema_version": 4,
   "pricing_version": "2026-11-20.v1",
-  "captured_at": "2026-12-02T15:39:15-08:00",
-  "snapshot_id": "sha256:a96ceadfc58d4f2e649f9ae462ac259f0b2913e4bb1338366a36409c9f9bd7e5",
-  "generated_at": "2026-12-02T15:39:15-08:00",
+  "captured_at": "2026-12-03T00:51:59-08:00",
+  "snapshot_id": "sha256:e8c7d335aba6c99408a2ee3b394719dd1d80d45d66f3cea39cf3a2c9ba2a9f05",
+  "generated_at": "2026-12-03T00:51:59-08:00",
   "timezone": "Asia/Shanghai",
   "cursor_mutable_from": "2026-07-18",
   "cursor_pricing_version": "cursor-charged-cents-v1",
@@ -26,7 +26,7 @@
     "model_backfilled_dates": [],
     "model_backfilled": 0
   },
-  "machine_id": "mac-m3-local",
+  "machine_id": "mac-m1-local",
   "machines": [
     "mac-m1-local",
     "mac-m3-local",
@@ -1503,7 +1503,7 @@
     },
     "claude": {
       "status": "stale",
-      "attempted_at": "2026-12-02T15:33:46-08:00",
+      "attempted_at": "2026-12-03T00:46:39-08:00",
       "last_success_at": "2026-12-02T00:36:59-08:00",
       "window_end": "2026-12-02",
       "lag_days": 1,
@@ -1511,8 +1511,8 @@
     },
     "cursor": {
       "status": "fresh",
-      "attempted_at": "2026-12-02T15:33:46-08:00",
-      "last_success_at": "2026-12-02T15:33:46-08:00",
+      "attempted_at": "2026-12-03T00:46:39-08:00",
+      "last_success_at": "2026-12-03T00:46:39-08:00",
       "window_end": "2026-12-03",
       "lag_days": 0,
       "error": "",
@@ -1520,7 +1520,7 @@
     },
     "oneapi": {
       "status": "stale",
-      "attempted_at": "2026-12-02T15:33:46-08:00",
+      "attempted_at": "2026-12-03T00:46:39-08:00",
       "last_success_at": "2026-12-02T00:36:59-08:00",
       "window_end": "2026-12-02",
       "lag_days": 1,
@@ -24514,10 +24514,10 @@
     "legacy_comate": {
       "included": true,
       "history": {
-        "first": "",
-        "last": ""
+        "first": "2026-07-13",
+        "last": "2026-07-15"
       },
-      "total_tokens": 0,
+      "total_tokens": 2756710,
       "note": "Local Comate context deltas are retained only for dates without One API gateway coverage."
     }
   },
@@ -63606,7 +63606,11 @@
       "codex_snapshot_complete": true,
       "codex_pricing_complete": true,
       "codex_pricing_version": "2026-11-20.v1",
-      "codex_pricing_provenance": "pinned-ledger"
+      "codex_pricing_provenance": "pinned-ledger",
+      "cursor_snapshot_complete": true,
+      "cursor_pricing_complete": true,
+      "cursor_pricing_version": "cursor-billed",
+      "cursor_pricing_provenance": "billed-dashboard"
     }
   ],
   "notes": {
