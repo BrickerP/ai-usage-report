@@ -1,9 +1,9 @@
 {
   "schema_version": 4,
   "pricing_version": "2026-11-20.v1",
-  "captured_at": "2026-12-03T00:51:59-08:00",
-  "snapshot_id": "sha256:e8c7d335aba6c99408a2ee3b394719dd1d80d45d66f3cea39cf3a2c9ba2a9f05",
-  "generated_at": "2026-12-03T00:51:59-08:00",
+  "captured_at": "2026-12-03T01:08:09-08:00",
+  "snapshot_id": "sha256:06ace4aef95558ec4b8f2f6276ba1bc42feb22b558657e14d0cfeb13e1a317b4",
+  "generated_at": "2026-12-03T01:08:09-08:00",
   "timezone": "Asia/Shanghai",
   "cursor_mutable_from": "2026-07-18",
   "cursor_pricing_version": "cursor-charged-cents-v1",
@@ -26,7 +26,7 @@
     "model_backfilled_dates": [],
     "model_backfilled": 0
   },
-  "machine_id": "mac-m1-local",
+  "machine_id": "mac-m3-local",
   "machines": [
     "mac-m1-local",
     "mac-m3-local",
@@ -37,8 +37,8 @@
     {
       "tool": "Codex",
       "history": "2026-01-08 to 2026-12-03",
-      "cost": 173454.24811497,
-      "total_tokens": 280004233262,
+      "cost": 173457.54628617,
+      "total_tokens": 280008372715,
       "models": [
         {
           "model": "gpt-5.6-sol",
@@ -118,19 +118,19 @@
         },
         {
           "model": "gpt-6.2-astra",
-          "tokens": 8229672071,
-          "cost": 4167.9855372,
+          "tokens": 8233811524,
+          "cost": 4171.283708399999,
           "components_complete": true,
           "raw_models": [
             "gpt-6.2-astra"
           ],
           "pricing_provenance": "pinned-ledger",
-          "input": 77880217,
-          "output": 7177451,
-          "cache_read": 8144614403,
+          "input": 77972003,
+          "output": 7201310,
+          "cache_read": 8148638211,
           "cache_write": 0,
           "cache_create": 0,
-          "reasoning": 1687367,
+          "reasoning": 1690652,
           "canonical_model": "gpt-6.2-astra",
           "pricing_version": "2026-11-20.v1",
           "ownership_rule_version": "3"
@@ -1503,7 +1503,7 @@
     },
     "claude": {
       "status": "stale",
-      "attempted_at": "2026-12-03T00:46:39-08:00",
+      "attempted_at": "2026-12-03T01:02:53-08:00",
       "last_success_at": "2026-12-02T00:36:59-08:00",
       "window_end": "2026-12-02",
       "lag_days": 1,
@@ -1511,8 +1511,8 @@
     },
     "cursor": {
       "status": "fresh",
-      "attempted_at": "2026-12-03T00:46:39-08:00",
-      "last_success_at": "2026-12-03T00:46:39-08:00",
+      "attempted_at": "2026-12-03T01:02:53-08:00",
+      "last_success_at": "2026-12-03T01:02:53-08:00",
       "window_end": "2026-12-03",
       "lag_days": 0,
       "error": "",
@@ -1520,7 +1520,7 @@
     },
     "oneapi": {
       "status": "stale",
-      "attempted_at": "2026-12-03T00:46:39-08:00",
+      "attempted_at": "2026-12-03T01:02:53-08:00",
       "last_success_at": "2026-12-02T00:36:59-08:00",
       "window_end": "2026-12-02",
       "lag_days": 1,
@@ -24514,10 +24514,10 @@
     "legacy_comate": {
       "included": true,
       "history": {
-        "first": "2026-07-13",
-        "last": "2026-07-15"
+        "first": "",
+        "last": ""
       },
-      "total_tokens": 2756710,
+      "total_tokens": 0,
       "note": "Local Comate context deltas are retained only for dates without One API gateway coverage."
     }
   },
@@ -63541,12 +63541,12 @@
     },
     {
       "date": "2026-12-03",
-      "codex_tokens": 69357608,
-      "codex_cost": 50.9874442,
-      "codex_input": 1825261,
-      "codex_cache_read": 67250176,
-      "codex_output": 282171,
-      "codex_reasoning": 37773,
+      "codex_tokens": 73497061,
+      "codex_cost": 54.2856154,
+      "codex_input": 1917047,
+      "codex_cache_read": 71273984,
+      "codex_output": 306030,
+      "codex_reasoning": 41058,
       "claude_tokens": 0,
       "claude_cost": 0.0,
       "claude_input": 0,
@@ -63569,16 +63569,16 @@
       "codex_models": [
         {
           "model": "gpt-6.2-astra",
-          "tokens": 34722361,
-          "cost": 23.5649552,
+          "tokens": 38861814,
+          "cost": 26.8631264,
           "components_complete": true,
           "pricing_provenance": "pinned-ledger",
-          "input": 667420,
-          "output": 116253,
-          "cache_read": 33938688,
+          "input": 759206,
+          "output": 140112,
+          "cache_read": 37962496,
           "cache_write": 0,
           "cache_create": 0,
-          "reasoning": 15237,
+          "reasoning": 18522,
           "canonical_model": "gpt-6.2-astra",
           "pricing_version": "2026-11-20.v1"
         },
@@ -63601,8 +63601,8 @@
       "claude_models": [],
       "cursor_models": [],
       "oneapi_models": [],
-      "total_tokens": 69357608,
-      "total_cost": 50.9874442,
+      "total_tokens": 73497061,
+      "total_cost": 54.2856154,
       "codex_snapshot_complete": true,
       "codex_pricing_complete": true,
       "codex_pricing_version": "2026-11-20.v1",
