@@ -1,9 +1,9 @@
 {
   "schema_version": 4,
   "pricing_version": "2026-11-20.v1",
-  "captured_at": "2026-12-05T00:40:36-08:00",
-  "snapshot_id": "sha256:31795593f3f4082daa4a90b35cfd9bd14e224135c9d836eed635a9863e5358ad",
-  "generated_at": "2026-12-05T00:40:36-08:00",
+  "captured_at": "2026-12-05T06:48:12-08:00",
+  "snapshot_id": "sha256:b4bdc073f076cff0124a265a5451e764ae399000ab818892f386a6a4cbf7489d",
+  "generated_at": "2026-12-05T06:48:12-08:00",
   "timezone": "Asia/Shanghai",
   "cursor_mutable_from": "2026-07-18",
   "cursor_pricing_version": "cursor-charged-cents-v1",
@@ -37,8 +37,8 @@
     {
       "tool": "Codex",
       "history": "2026-01-08 to 2026-12-05",
-      "cost": 173940.56362767,
-      "total_tokens": 280868906537,
+      "cost": 173947.31754767,
+      "total_tokens": 280869763169,
       "models": [
         {
           "model": "gpt-5.6-sol",
@@ -118,16 +118,16 @@
         },
         {
           "model": "gpt-6.2-astra",
-          "tokens": 8550193555,
-          "cost": 4343.4453908,
+          "tokens": 8551050187,
+          "cost": 4350.1993108,
           "components_complete": true,
           "raw_models": [
             "gpt-6.2-astra"
           ],
           "pricing_provenance": "pinned-ledger",
-          "input": 82184584,
-          "output": 7544574,
-          "cache_read": 8460464397,
+          "input": 83026890,
+          "output": 7544820,
+          "cache_read": 8460478477,
           "cache_write": 0,
           "cache_create": 0,
           "reasoning": 1782604,
@@ -1502,34 +1502,34 @@
       "error": "local_fragments_stale"
     },
     "claude": {
-      "status": "fresh",
-      "attempted_at": "2026-12-05T00:35:55-08:00",
+      "status": "stale",
+      "attempted_at": "2026-12-05T06:42:33-08:00",
       "last_success_at": "2026-12-05T00:35:55-08:00",
       "window_end": "2026-12-05",
       "lag_days": 0,
-      "error": ""
+      "error": "oneapi_network_unavailable"
     },
     "cursor": {
       "status": "fresh",
-      "attempted_at": "2026-12-05T00:35:55-08:00",
-      "last_success_at": "2026-12-05T00:35:55-08:00",
+      "attempted_at": "2026-12-05T06:42:33-08:00",
+      "last_success_at": "2026-12-05T06:42:33-08:00",
       "window_end": "2026-12-05",
       "lag_days": 0,
       "error": "",
       "last_event_day": "2026-12-02"
     },
     "oneapi": {
-      "status": "fresh",
-      "attempted_at": "2026-12-05T00:35:55-08:00",
+      "status": "stale",
+      "attempted_at": "2026-12-05T06:42:33-08:00",
       "last_success_at": "2026-12-05T00:35:55-08:00",
       "window_end": "2026-12-05",
       "lag_days": 0,
-      "error": ""
+      "error": "oneapi_network_unavailable"
     }
   },
   "oneapi": {
-    "available": true,
-    "complete": true,
+    "available": false,
+    "complete": false,
     "accounting_version": 2,
     "captured_at": "2026-12-05T16:35:54.912027+08:00",
     "snapshot_id": "sha256:5259d78563d06107413e10cbe67ff4e37012e2a9418cd33c98799d092db311db",
@@ -25170,7 +25170,7 @@
         }
       ]
     },
-    "stale": false,
+    "stale": true,
     "legacy_history_discarded": false,
     "key2": {
       "source": "opencode-key-ledger",
@@ -64739,11 +64739,11 @@
     },
     {
       "date": "2026-12-05",
-      "codex_tokens": 668911289,
-      "codex_cost": 362.9885569,
-      "codex_input": 6506811,
-      "codex_cache_read": 662018213,
-      "codex_output": 386265,
+      "codex_tokens": 669767921,
+      "codex_cost": 369.7424769,
+      "codex_input": 7349117,
+      "codex_cache_read": 662032293,
+      "codex_output": 386511,
       "codex_reasoning": 114494,
       "claude_tokens": 6716637,
       "claude_cost": 13.0957504,
@@ -64782,13 +64782,13 @@
         },
         {
           "model": "gpt-6.2-astra",
-          "tokens": 208747827,
-          "cost": 109.0619504,
+          "tokens": 209604459,
+          "cost": 115.8158704,
           "components_complete": true,
           "pricing_provenance": "pinned-ledger",
-          "input": 2486441,
-          "output": 168330,
-          "cache_read": 206093056,
+          "input": 3328747,
+          "output": 168576,
+          "cache_read": 206107136,
           "cache_write": 0,
           "cache_create": 0,
           "reasoning": 43272,
@@ -64916,8 +64916,8 @@
           "ownership_rule_version": "3"
         }
       ],
-      "total_tokens": 678893515,
-      "total_cost": 376.28126937999997,
+      "total_tokens": 679750147,
+      "total_cost": 383.03518937999996,
       "codex_snapshot_complete": true,
       "codex_pricing_complete": true,
       "codex_pricing_version": "2026-11-20.v1",
