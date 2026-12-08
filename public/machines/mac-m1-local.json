@@ -3,9 +3,9 @@
   "pricing_version": "2026-11-20.v1",
   "machine_id": "mac-m1-local",
   "hostname": "yupengs-MacBook-Pro.local",
-  "collected_at": "2026-12-08T08:03:04+08:00",
-  "captured_at": "2026-12-08T08:03:04+08:00",
-  "snapshot_id": "mac-m1-local@2026-12-08T08:03:04+08:00",
+  "collected_at": "2026-12-08T17:05:02+08:00",
+  "captured_at": "2026-12-08T17:05:02+08:00",
+  "snapshot_id": "mac-m1-local@2026-12-08T17:05:02+08:00",
   "seeded_at": "2026-11-19T01:05:01+08:00",
   "seeded": true,
   "append_mode": true,
@@ -61,16 +61,16 @@
   ],
   "oneapi_key2": {
     "version": 1,
-    "collected_at": "2026-12-08T08:03:12+08:00",
+    "collected_at": "2026-12-08T17:05:16+08:00",
     "recomputed_from": "2026-10-30",
     "stats": {
-      "calls": 33051,
-      "key1_calls": 3561,
-      "key2_calls": 7125,
-      "unattributed_calls": 22365,
-      "unattributed_after_ledger": 6475,
-      "fork_copies": 18329,
-      "ledger_lines": 10173,
+      "calls": 35598,
+      "key1_calls": 4604,
+      "key2_calls": 8625,
+      "unattributed_calls": 22369,
+      "unattributed_after_ledger": 6479,
+      "fork_copies": 18930,
+      "ledger_lines": 12742,
       "backfill_lines": 1597,
       "ledger_since": "2026-11-20T15:48:00+08:00",
       "unmapped_models": [
@@ -746,44 +746,68 @@
       },
       {
         "date": "2026-12-08",
-        "requests": 406,
-        "tokens": 103678397,
+        "requests": 1906,
+        "tokens": 694827109,
         "models": [
-          {
-            "model": "gpt-6.2-astra",
-            "raw_models": [
-              "gpt-6.2-astra"
-            ],
-            "requests": 139,
-            "input": 433,
-            "output": 255418,
-            "cache_read": 9890870,
-            "cache_write": 33339353,
-            "tokens": 43486074
-          },
           {
             "model": "Kimi K3.1 Pro",
             "raw_models": [
               "Kimi K3.1 Pro"
             ],
-            "requests": 114,
-            "input": 87980,
-            "output": 96661,
-            "cache_read": 42465280,
+            "requests": 784,
+            "input": 11824189,
+            "output": 809175,
+            "cache_read": 369784064,
+            "cache_write": 2738943,
+            "tokens": 385156371
+          },
+          {
+            "model": "minimax-m4",
+            "raw_models": [
+              "MiniMax-M4"
+            ],
+            "requests": 745,
+            "input": 4510551,
+            "output": 877443,
+            "cache_read": 235521504,
             "cache_write": 0,
-            "tokens": 42649921
+            "tokens": 240909498
+          },
+          {
+            "model": "gpt-6.2-astra",
+            "raw_models": [
+              "gpt-6.2-astra"
+            ],
+            "requests": 140,
+            "input": 24683,
+            "output": 255462,
+            "cache_read": 9890870,
+            "cache_write": 33339353,
+            "tokens": 43510368
           },
           {
             "model": "deepseek-v4.1-flash-1017",
             "raw_models": [
               "DeepSeek-V4.1-Flash"
             ],
-            "requests": 153,
-            "input": 1516090,
-            "output": 686024,
-            "cache_read": 15340288,
+            "requests": 194,
+            "input": 1653560,
+            "output": 730517,
+            "cache_read": 20828672,
             "cache_write": 0,
-            "tokens": 17542402
+            "tokens": 23212749
+          },
+          {
+            "model": "ernie-5.5-flash-preview",
+            "raw_models": [
+              "ERNIE-5.5-Flash-Preview"
+            ],
+            "requests": 43,
+            "input": 86433,
+            "output": 23242,
+            "cache_read": 1928448,
+            "cache_write": 0,
+            "tokens": 2038123
           }
         ]
       }
