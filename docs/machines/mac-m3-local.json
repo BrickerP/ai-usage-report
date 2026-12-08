@@ -3,9 +3,9 @@
   "pricing_version": "2026-11-20.v1",
   "machine_id": "mac-m3-local",
   "hostname": "wpdeMacBook-Pro.local",
-  "collected_at": "2026-12-08T16:35:18+08:00",
-  "captured_at": "2026-12-08T16:35:18+08:00",
-  "snapshot_id": "mac-m3-local@2026-12-08T16:35:18+08:00",
+  "collected_at": "2026-12-09T07:33:11+08:00",
+  "captured_at": "2026-12-09T07:33:11+08:00",
+  "snapshot_id": "mac-m3-local@2026-12-09T07:33:11+08:00",
   "seeded_at": "2026-10-16T00:09:24+08:00",
   "seeded": true,
   "append_mode": true,
@@ -13,8 +13,8 @@
   "last_mode": "append",
   "last_append_stats": {
     "frozen_kept": 9,
-    "appended": 1,
-    "refreshed": 10,
+    "appended": 0,
+    "refreshed": 11,
     "today_updated": 0,
     "skipped": 0,
     "regression_kept": 28,
@@ -2042,16 +2042,16 @@
   ],
   "oneapi_key2": {
     "version": 1,
-    "collected_at": "2026-12-08T16:35:21+08:00",
-    "recomputed_from": "2026-10-30",
+    "collected_at": "2026-12-09T07:33:13+08:00",
+    "recomputed_from": "2026-10-31",
     "stats": {
-      "calls": 5227,
+      "calls": 5267,
       "key1_calls": 195,
-      "key2_calls": 4054,
+      "key2_calls": 4094,
       "unattributed_calls": 978,
       "unattributed_after_ledger": 3,
       "fork_copies": 1654,
-      "ledger_lines": 4002,
+      "ledger_lines": 4042,
       "backfill_lines": 436,
       "ledger_since": "2026-11-20T14:47:42+08:00",
       "unmapped_models": [
@@ -2829,20 +2829,20 @@
       },
       {
         "date": "2026-12-08",
-        "requests": 113,
-        "tokens": 20472811,
+        "requests": 142,
+        "tokens": 24598989,
         "models": [
           {
             "model": "minimax-m4",
             "raw_models": [
               "MiniMax-M4"
             ],
-            "requests": 93,
-            "input": 889587,
-            "output": 148940,
-            "cache_read": 14408188,
+            "requests": 122,
+            "input": 902863,
+            "output": 176346,
+            "cache_read": 18493684,
             "cache_write": 0,
-            "tokens": 15446715
+            "tokens": 19572893
           },
           {
             "model": "deepseek-v4.1-flash-1017",
@@ -2855,6 +2855,25 @@
             "cache_read": 4731136,
             "cache_write": 0,
             "tokens": 5026096
+          }
+        ]
+      },
+      {
+        "date": "2026-12-09",
+        "requests": 11,
+        "tokens": 3163228,
+        "models": [
+          {
+            "model": "deepseek-v4.1-flash-1017",
+            "raw_models": [
+              "DeepSeek-V4.1-Flash"
+            ],
+            "requests": 11,
+            "input": 293327,
+            "output": 10381,
+            "cache_read": 2859520,
+            "cache_write": 0,
+            "tokens": 3163228
           }
         ]
       }

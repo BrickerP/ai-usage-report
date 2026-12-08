@@ -1,9 +1,9 @@
 {
   "schema_version": 4,
   "pricing_version": "2026-11-20.v1",
-  "captured_at": "2026-12-08T17:10:21+08:00",
-  "snapshot_id": "sha256:73e795a9424258f0d387dc940fe4217f70bf105539b7bf1eb781707440e379b9",
-  "generated_at": "2026-12-08T17:10:21+08:00",
+  "captured_at": "2026-12-09T07:34:14+08:00",
+  "snapshot_id": "sha256:650df32d798d96a2afc06f32a95b003b7cc735b90f44e374548365af1207bace",
+  "generated_at": "2026-12-09T07:34:14+08:00",
   "timezone": "Asia/Shanghai",
   "cursor_mutable_from": "2026-07-18",
   "cursor_pricing_version": "cursor-charged-cents-v1",
@@ -14,7 +14,7 @@
     "model_backfilled_dates": [],
     "model_backfilled": 0
   },
-  "machine_id": "mac-m1-local",
+  "machine_id": "mac-m3-local",
   "machines": [
     "mac-m1-local",
     "mac-m3-local",
@@ -1564,38 +1564,38 @@
       "attempted_at": "2026-11-25T15:03:11+08:00",
       "last_success_at": "2026-11-25T15:03:11+08:00",
       "window_end": "2026-11-25",
-      "lag_days": 13,
+      "lag_days": 14,
       "error": "local_fragments_stale"
     },
     "claude": {
-      "status": "fresh",
-      "attempted_at": "2026-12-08T17:05:32+08:00",
+      "status": "stale",
+      "attempted_at": "2026-12-09T07:33:41+08:00",
       "last_success_at": "2026-12-08T17:05:32+08:00",
       "window_end": "2026-12-08",
-      "lag_days": 0,
-      "error": ""
+      "lag_days": 1,
+      "error": "oneapi_reauth_required"
     },
     "cursor": {
       "status": "stale",
-      "attempted_at": "2026-12-08T17:05:32+08:00",
+      "attempted_at": "2026-12-09T07:33:41+08:00",
       "last_success_at": "2026-12-07T01:05:37-08:00",
       "window_end": "2026-12-07",
-      "lag_days": 1,
+      "lag_days": 2,
       "error": "cursor_incomplete",
       "last_event_day": "2026-12-02"
     },
     "oneapi": {
-      "status": "fresh",
-      "attempted_at": "2026-12-08T17:05:32+08:00",
+      "status": "stale",
+      "attempted_at": "2026-12-09T07:33:41+08:00",
       "last_success_at": "2026-12-08T17:05:32+08:00",
       "window_end": "2026-12-08",
-      "lag_days": 0,
-      "error": ""
+      "lag_days": 1,
+      "error": "oneapi_reauth_required"
     }
   },
   "oneapi": {
-    "available": true,
-    "complete": true,
+    "available": false,
+    "complete": false,
     "accounting_version": 2,
     "captured_at": "2026-12-08T17:05:32.671388+08:00",
     "snapshot_id": "sha256:2954313675b08cbc05b0a77531ef786d1ae70dc3b1f8c5474fb2dab619d81713",
@@ -26297,7 +26297,7 @@
         }
       ]
     },
-    "stale": false,
+    "stale": true,
     "legacy_history_discarded": false,
     "key2": {
       "source": "opencode-key-ledger",
@@ -26327,10 +26327,10 @@
     "legacy_comate": {
       "included": true,
       "history": {
-        "first": "2026-07-13",
-        "last": "2026-12-07"
+        "first": "",
+        "last": ""
       },
-      "total_tokens": 1931713,
+      "total_tokens": 0,
       "note": "Local Comate context deltas are retained only for dates without One API gateway coverage."
     }
   },
