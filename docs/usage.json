@@ -1,16 +1,28 @@
 {
   "schema_version": 4,
   "pricing_version": "2026-11-20.v1",
-  "captured_at": "2026-12-11T16:35:52+08:00",
-  "snapshot_id": "sha256:27252bef4afb47fa74bbad954d31031feabc3b77e155bd9f99d51f3f3f6e5c5a",
-  "generated_at": "2026-12-11T16:35:52+08:00",
+  "captured_at": "2026-12-12T07:42:40+08:00",
+  "snapshot_id": "sha256:635ea4357388cd68a37ad6c482785626fdf11818284de63ab95533675037af20",
+  "generated_at": "2026-12-12T07:42:40+08:00",
   "timezone": "Asia/Shanghai",
   "cursor_mutable_from": "2026-07-18",
   "cursor_pricing_version": "cursor-charged-cents-v1",
   "cursor_reconciliation": {
-    "regression_dates": [],
-    "regression_kept": 0,
-    "regression_reasons": {},
+    "regression_dates": [
+      "2026-07-18",
+      "2026-07-22",
+      "2026-07-23",
+      "2026-10-17",
+      "2026-10-18"
+    ],
+    "regression_kept": 5,
+    "regression_reasons": {
+      "2026-07-18": "token_regression",
+      "2026-07-22": "token_regression",
+      "2026-07-23": "token_regression",
+      "2026-10-17": "token_regression",
+      "2026-10-18": "token_regression"
+    },
     "model_backfilled_dates": [],
     "model_backfilled": 0
   },
@@ -1564,32 +1576,32 @@
       "attempted_at": "2026-12-08T17:05:02+08:00",
       "last_success_at": "2026-12-08T17:05:02+08:00",
       "window_end": "2026-12-08",
-      "lag_days": 3,
+      "lag_days": 4,
       "error": "local_fragments_stale"
     },
     "claude": {
       "status": "stale",
-      "attempted_at": "2026-12-11T16:35:41+08:00",
+      "attempted_at": "2026-12-12T07:33:31+08:00",
       "last_success_at": "2026-12-08T17:05:32+08:00",
       "window_end": "2026-12-08",
-      "lag_days": 3,
+      "lag_days": 4,
       "error": "oneapi_reauth_required"
     },
     "cursor": {
-      "status": "stale",
-      "attempted_at": "2026-12-11T16:35:41+08:00",
-      "last_success_at": "2026-12-07T01:05:37-08:00",
-      "window_end": "2026-12-07",
-      "lag_days": 4,
-      "error": "cursor_incomplete",
+      "status": "fresh",
+      "attempted_at": "2026-12-12T07:33:31+08:00",
+      "last_success_at": "2026-12-12T07:33:31+08:00",
+      "window_end": "2026-12-12",
+      "lag_days": 0,
+      "error": "",
       "last_event_day": "2026-12-02"
     },
     "oneapi": {
       "status": "stale",
-      "attempted_at": "2026-12-11T16:35:41+08:00",
+      "attempted_at": "2026-12-12T07:33:31+08:00",
       "last_success_at": "2026-12-08T17:05:32+08:00",
       "window_end": "2026-12-08",
-      "lag_days": 3,
+      "lag_days": 4,
       "error": "oneapi_reauth_required"
     }
   },
@@ -67138,6 +67150,6 @@
   "notes": {
     "token_breakdown": "Cards and tooltips show input, cache, and output tokens per tool. Codex cache = cache read; Claude cache = create + read; Cursor cache = write + read. Claude Code is collected from the One API gateway's Claude model family. Codex totals are the local ~/.codex rollout jsonl summed across public/machines/*.json plus the One API gateway's Codex model family (gateway-routed Codex traffic). Codex runs started with `codex exec --ephemeral` persist no session file and therefore cannot be recorded. One API includes only non-GPT/Codex and non-Claude model families from the gateway, such as Grok and DeepSeek. OpenCode calls made with the second One API key are logged under another account, so each Mac meters them from OpenCode's local database and the key-split ledger and adds them to the same model families. Historical local Comate context deltas are retained under One API only on dates without gateway coverage.",
     "cost": "Codex and Claude Code costs are estimates at official API list prices, from the checked-in price ledger 2026-11-20.v1 (OpenAI and Anthropic pricing pages): every model's persisted input, output, and cache tokens are priced at standard rates, short-context for GPT, with GPT-5.6 Sol at its regular rate rather than its temporary promotion. The One API gateway reports no Claude cache hits, so all Claude input is priced as uncached, which overstates what the same traffic costs with prompt caching. Models without a list price, and days stored without per-model tokens, keep their recorded cost. Cursor costs come from the authenticated Dashboard API. One API shows the gateway's actual charge for its other models: quota at 250,000 units/CNY and ~0.14 USD/CNY; the second key's charge is estimated from this account's own quota per token for the same model in the same window. The gateway actually charged ¥49,078 for 2026-11-08 to 2026-12-08: Claude ¥41,557, Codex ¥4,557, other models ¥2,964 (the second key's share is estimated). Codex daily totals are SUMMED across public/machines/*.json plus the One API gateway's Codex model family; Claude Code and One API are account-level; each publish refreshes the latest 31-day One API window and keeps older days; Cursor refreshes the open account window and keeps its history when the Dashboard API is unavailable or returns incomplete pages; One API keeps its prior series when authentication fails or the usage statistics are incomplete.",
-    "merge": "Merged machine fragments: mac-m1-local, mac-m3-local, mac-m4-local, mac-wpd. Each Mac atomically updates machines/<id>.json. The first run seeds history; later runs re-collect mutable_from through today, while older dates and higher prior snapshots remain protected. Cursor refresh failed; kept prior usage.json Cursor series."
+    "merge": "Merged machine fragments: mac-m1-local, mac-m3-local, mac-m4-local, mac-wpd. Each Mac atomically updates machines/<id>.json. The first run seeds history; later runs re-collect mutable_from through today, while older dates and higher prior snapshots remain protected."
   }
 }
