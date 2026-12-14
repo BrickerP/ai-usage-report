@@ -3,9 +3,9 @@
   "pricing_version": "2026-11-20.v1",
   "machine_id": "mac-m3-local",
   "hostname": "wpdeMacBook-Pro.local",
-  "collected_at": "2026-12-14T16:35:06+08:00",
-  "captured_at": "2026-12-14T16:35:06+08:00",
-  "snapshot_id": "mac-m3-local@2026-12-14T16:35:06+08:00",
+  "collected_at": "2026-12-15T07:33:10+08:00",
+  "captured_at": "2026-12-15T07:33:10+08:00",
+  "snapshot_id": "mac-m3-local@2026-12-15T07:33:10+08:00",
   "seeded_at": "2026-10-16T00:09:24+08:00",
   "seeded": true,
   "append_mode": true,
@@ -13,7 +13,7 @@
   "last_mode": "append",
   "last_append_stats": {
     "frozen_kept": 9,
-    "appended": 0,
+    "appended": 1,
     "refreshed": 7,
     "today_updated": 0,
     "skipped": 0,
@@ -2072,20 +2072,62 @@
       "codex_pricing_version": "2026-11-20.v1",
       "codex_pricing_complete": true,
       "codex_pricing_provenance": "pinned-ledger"
+    },
+    {
+      "date": "2026-12-14",
+      "codex_tokens": 251292282,
+      "codex_cost": 3.3021480000000003,
+      "codex_input": 863513,
+      "codex_cache_read": 250126976,
+      "codex_output": 301793,
+      "codex_reasoning": 83576,
+      "codex_models": [
+        {
+          "model": "gpt-6.3-astra",
+          "tokens": 246913700,
+          "cost": 0.0,
+          "components_complete": true,
+          "pricing_provenance": "unpriced",
+          "input": 648137,
+          "output": 296923,
+          "cache_read": 245968640,
+          "cache_create": 0,
+          "reasoning": 81588,
+          "pricing_version": "legacy"
+        },
+        {
+          "model": "gpt-5.5",
+          "tokens": 4378582,
+          "cost": 3.3021480000000003,
+          "components_complete": true,
+          "pricing_provenance": "pinned-ledger",
+          "input": 215376,
+          "output": 4870,
+          "cache_read": 4158336,
+          "cache_create": 0,
+          "reasoning": 1988,
+          "canonical_model": "gpt-5.5",
+          "pricing_version": "2026-11-20.v1"
+        }
+      ],
+      "codex_snapshot_complete": true,
+      "codex_pricing_version": "2026-11-20.v1",
+      "codex_pricing_complete": false,
+      "codex_pricing_provenance": "mixed-legacy"
     }
   ],
   "oneapi_key2": {
     "version": 1,
-    "collected_at": "2026-12-14T16:35:07+08:00",
-    "recomputed_from": "2026-11-05",
+    "collected_at": "2026-12-15T07:33:11+08:00",
+    "recomputed_from": "2026-11-06",
     "stats": {
-      "calls": 5990,
-      "key1_calls": 219,
-      "key2_calls": 5246,
-      "unattributed_calls": 525,
+      "calls": 6626,
+      "key1_calls": 229,
+      "key2_calls": 5876,
+      "unattributed_calls": 521,
       "unattributed_after_ledger": 7,
       "fork_copies": 1654,
-      "ledger_lines": 5283,
+      "ledger_lines": 5923,
       "backfill_lines": 436,
       "ledger_since": "2026-11-20T14:47:42+08:00",
       "unmapped_models": [
@@ -3024,9 +3066,21 @@
       },
       {
         "date": "2026-12-14",
-        "requests": 3,
-        "tokens": 145843,
+        "requests": 633,
+        "tokens": 64217400,
         "models": [
+          {
+            "model": "deepseek-v4.1-flash-1017",
+            "raw_models": [
+              "DeepSeek-V4.1-Flash"
+            ],
+            "requests": 630,
+            "input": 2144030,
+            "output": 310887,
+            "cache_read": 61616640,
+            "cache_write": 0,
+            "tokens": 64071557
+          },
           {
             "model": "ernie-5.5-flash-preview",
             "raw_models": [

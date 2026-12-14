@@ -1,9 +1,9 @@
 {
   "schema_version": 4,
   "pricing_version": "2026-11-20.v1",
-  "captured_at": "2026-12-15T00:07:24+08:00",
-  "snapshot_id": "sha256:d59fb363dd2dcd206b20ae929fb848327c39bbd56a56d6b95dea0b2adbb75aa2",
-  "generated_at": "2026-12-15T00:07:24+08:00",
+  "captured_at": "2026-12-15T07:34:39+08:00",
+  "snapshot_id": "sha256:13b09196c638424bda4c2edebf604345171a6bc342ce438fcbedf002b92a5760",
+  "generated_at": "2026-12-15T07:34:39+08:00",
   "timezone": "Asia/Shanghai",
   "cursor_mutable_from": "2026-07-18",
   "cursor_pricing_version": "cursor-charged-cents-v1",
@@ -14,7 +14,7 @@
     "model_backfilled_dates": [],
     "model_backfilled": 0
   },
-  "machine_id": "mac-m4-local",
+  "machine_id": "mac-m3-local",
   "machines": [
     "mac-m1-local",
     "mac-m3-local",
@@ -25,8 +25,8 @@
     {
       "tool": "Codex",
       "history": "2026-01-08 to 2026-12-15",
-      "cost": 174988.95417101,
-      "total_tokens": 287164410861,
+      "cost": 174992.25631901,
+      "total_tokens": 287415703143,
       "models": [
         {
           "model": "gpt-5.6-sol",
@@ -49,19 +49,19 @@
         },
         {
           "model": "gpt-5.5",
-          "tokens": 37376346907,
-          "cost": 26087.107809999983,
+          "tokens": 37380725489,
+          "cost": 26090.409957999982,
           "components_complete": true,
           "raw_models": [
             "gpt-5.5"
           ],
           "pricing_provenance": "pinned-ledger",
-          "input": 992849608,
-          "output": 99359699,
-          "cache_read": 36284137600,
+          "input": 993064984,
+          "output": 99364569,
+          "cache_read": 36288295936,
           "cache_write": 0,
           "cache_create": 0,
-          "reasoning": 37633275,
+          "reasoning": 37635263,
           "canonical_model": "gpt-5.5",
           "pricing_version": "2026-11-20.v1",
           "ownership_rule_version": "3"
@@ -159,16 +159,16 @@
         },
         {
           "model": "gpt-6.3-astra",
-          "tokens": 4610931022,
+          "tokens": 4857844722,
           "cost": 0.0,
           "components_complete": true,
           "pricing_provenance": "unpriced",
-          "input": 20660260,
-          "output": 3743530,
-          "cache_read": 4586527232,
+          "input": 21308397,
+          "output": 4040453,
+          "cache_read": 4832495872,
           "cache_write": 0,
           "cache_create": 0,
-          "reasoning": 689756,
+          "reasoning": 771344,
           "pricing_version": "legacy"
         },
         {
@@ -1583,7 +1583,7 @@
     },
     "claude": {
       "status": "stale",
-      "attempted_at": "2026-12-15T00:05:28+08:00",
+      "attempted_at": "2026-12-15T07:33:37+08:00",
       "last_success_at": "2026-12-08T17:05:32+08:00",
       "window_end": "2026-12-08",
       "lag_days": 7,
@@ -1591,7 +1591,7 @@
     },
     "cursor": {
       "status": "stale",
-      "attempted_at": "2026-12-15T00:05:28+08:00",
+      "attempted_at": "2026-12-15T07:33:37+08:00",
       "last_success_at": "2026-12-14T10:40:04+08:00",
       "window_end": "2026-12-14",
       "lag_days": 1,
@@ -1600,7 +1600,7 @@
     },
     "oneapi": {
       "status": "stale",
-      "attempted_at": "2026-12-15T00:05:28+08:00",
+      "attempted_at": "2026-12-15T07:33:37+08:00",
       "last_success_at": "2026-12-08T17:05:32+08:00",
       "window_end": "2026-12-08",
       "lag_days": 7,
@@ -26341,10 +26341,10 @@
     "legacy_comate": {
       "included": true,
       "history": {
-        "first": "2026-07-13",
-        "last": "2026-11-20"
+        "first": "",
+        "last": ""
       },
-      "total_tokens": 2869161,
+      "total_tokens": 0,
       "note": "Local Comate context deltas are retained only for dates without One API gateway coverage."
     }
   },
@@ -67208,12 +67208,12 @@
     },
     {
       "date": "2026-12-14",
-      "codex_tokens": 5209917249,
-      "codex_cost": 444.646518,
-      "codex_input": 49215279,
-      "codex_cache_read": 5156471040,
-      "codex_output": 4230930,
-      "codex_reasoning": 840138,
+      "codex_tokens": 5461209531,
+      "codex_cost": 447.948666,
+      "codex_input": 50078792,
+      "codex_cache_read": 5406598016,
+      "codex_output": 4532723,
+      "codex_reasoning": 923714,
       "claude_tokens": 0,
       "claude_cost": 0.0,
       "claude_input": 0,
@@ -67236,30 +67236,30 @@
       "codex_models": [
         {
           "model": "gpt-6.3-astra",
-          "tokens": 4606520780,
+          "tokens": 4853434480,
           "cost": 0.0,
           "components_complete": true,
           "pricing_provenance": "unpriced",
-          "input": 20657263,
-          "output": 3741533,
-          "cache_read": 4582121984,
+          "input": 21305400,
+          "output": 4038456,
+          "cache_read": 4828090624,
           "cache_write": 0,
           "cache_create": 0,
-          "reasoning": 688677,
+          "reasoning": 770265,
           "pricing_version": "legacy"
         },
         {
           "model": "gpt-5.5",
-          "tokens": 603396469,
-          "cost": 444.646518,
+          "tokens": 607775051,
+          "cost": 447.948666,
           "components_complete": true,
           "pricing_provenance": "pinned-ledger",
-          "input": 28558016,
-          "output": 489397,
-          "cache_read": 574349056,
+          "input": 28773392,
+          "output": 494267,
+          "cache_read": 578507392,
           "cache_write": 0,
           "cache_create": 0,
-          "reasoning": 151461,
+          "reasoning": 153449,
           "canonical_model": "gpt-5.5",
           "pricing_version": "2026-11-20.v1"
         }
@@ -67267,8 +67267,8 @@
       "claude_models": [],
       "cursor_models": [],
       "oneapi_models": [],
-      "total_tokens": 5209917249,
-      "total_cost": 444.646518,
+      "total_tokens": 5461209531,
+      "total_cost": 447.948666,
       "codex_snapshot_complete": true,
       "codex_pricing_complete": false,
       "codex_pricing_version": "2026-11-20.v1",
@@ -67344,7 +67344,11 @@
       "codex_snapshot_complete": true,
       "codex_pricing_complete": false,
       "codex_pricing_version": "2026-11-20.v1",
-      "codex_pricing_provenance": "mixed-legacy"
+      "codex_pricing_provenance": "mixed-legacy",
+      "cursor_snapshot_complete": true,
+      "cursor_pricing_complete": true,
+      "cursor_pricing_version": "cursor-billed",
+      "cursor_pricing_provenance": "billed-dashboard"
     }
   ],
   "notes": {
