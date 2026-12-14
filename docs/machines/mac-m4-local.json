@@ -3,9 +3,9 @@
   "pricing_version": "2026-11-20.v1",
   "machine_id": "mac-m4-local",
   "hostname": "yupengdeMacBook-Pro.local",
-  "collected_at": "2026-12-14T15:03:07+08:00",
-  "captured_at": "2026-12-14T15:03:07+08:00",
-  "snapshot_id": "mac-m4-local@2026-12-14T15:03:07+08:00",
+  "collected_at": "2026-12-15T00:05:07+08:00",
+  "captured_at": "2026-12-15T00:05:07+08:00",
+  "snapshot_id": "mac-m4-local@2026-12-15T00:05:07+08:00",
   "seeded_at": "2026-08-23T00:12:13+08:00",
   "seeded": true,
   "append_mode": true,
@@ -14,7 +14,7 @@
   "last_append_stats": {
     "frozen_kept": 50,
     "appended": 1,
-    "refreshed": 2,
+    "refreshed": 3,
     "today_updated": 0,
     "skipped": 0,
     "regression_kept": 23,
@@ -44,7 +44,16 @@
       "2026-11-18"
     ],
     "regression_reasons": {},
-    "pricing_changes": [],
+    "pricing_changes": [
+      {
+        "date": "2026-12-14",
+        "tool": "codex",
+        "from": 92.874574,
+        "to": 444.646518,
+        "pricing_version": "2026-11-20.v1",
+        "pricing_complete": false
+      }
+    ],
     "pricing_regression_dates": []
   },
   "timezone": "Asia/Shanghai",
@@ -3946,37 +3955,79 @@
     },
     {
       "date": "2026-12-14",
-      "codex_tokens": 1121705849,
-      "codex_cost": 92.874574,
-      "codex_input": 10989330,
-      "codex_cache_read": 1109735424,
-      "codex_output": 981095,
-      "codex_reasoning": 141898,
+      "codex_tokens": 5209917249,
+      "codex_cost": 444.646518,
+      "codex_input": 49215279,
+      "codex_cache_read": 5156471040,
+      "codex_output": 4230930,
+      "codex_reasoning": 840138,
       "codex_models": [
         {
           "model": "gpt-6.3-astra",
-          "tokens": 988999248,
+          "tokens": 4606520780,
           "cost": 0.0,
           "components_complete": true,
           "pricing_provenance": "unpriced",
-          "input": 5821394,
-          "output": 870398,
-          "cache_read": 982307456,
+          "input": 20657263,
+          "output": 3741533,
+          "cache_read": 4582121984,
           "cache_create": 0,
-          "reasoning": 106172,
+          "reasoning": 688677,
           "pricing_version": "legacy"
         },
         {
           "model": "gpt-5.5",
-          "tokens": 132706601,
-          "cost": 92.874574,
+          "tokens": 603396469,
+          "cost": 444.646518,
           "components_complete": true,
           "pricing_provenance": "pinned-ledger",
-          "input": 5167936,
-          "output": 110697,
-          "cache_read": 127427968,
+          "input": 28558016,
+          "output": 489397,
+          "cache_read": 574349056,
           "cache_create": 0,
-          "reasoning": 35726,
+          "reasoning": 151461,
+          "canonical_model": "gpt-5.5",
+          "pricing_version": "2026-11-20.v1"
+        }
+      ],
+      "codex_snapshot_complete": true,
+      "codex_pricing_version": "2026-11-20.v1",
+      "codex_pricing_complete": false,
+      "codex_pricing_provenance": "mixed-legacy"
+    },
+    {
+      "date": "2026-12-15",
+      "codex_tokens": 5359724,
+      "codex_cost": 0.511988,
+      "codex_input": 8429,
+      "codex_cache_read": 5348864,
+      "codex_output": 2431,
+      "codex_reasoning": 1149,
+      "codex_models": [
+        {
+          "model": "gpt-6.3-astra",
+          "tokens": 4410242,
+          "cost": 0.0,
+          "components_complete": true,
+          "pricing_provenance": "unpriced",
+          "input": 2997,
+          "output": 1997,
+          "cache_read": 4405248,
+          "cache_create": 0,
+          "reasoning": 1079,
+          "pricing_version": "legacy"
+        },
+        {
+          "model": "gpt-5.5",
+          "tokens": 949482,
+          "cost": 0.511988,
+          "components_complete": true,
+          "pricing_provenance": "pinned-ledger",
+          "input": 5432,
+          "output": 434,
+          "cache_read": 943616,
+          "cache_create": 0,
+          "reasoning": 70,
           "canonical_model": "gpt-5.5",
           "pricing_version": "2026-11-20.v1"
         }
@@ -3989,16 +4040,16 @@
   ],
   "oneapi_key2": {
     "version": 1,
-    "collected_at": "2026-12-14T15:03:18+08:00",
-    "recomputed_from": "2026-11-05",
+    "collected_at": "2026-12-15T00:05:17+08:00",
+    "recomputed_from": "2026-11-06",
     "stats": {
-      "calls": 51026,
-      "key1_calls": 8279,
-      "key2_calls": 21134,
-      "unattributed_calls": 21613,
-      "unattributed_after_ledger": 4256,
-      "fork_copies": 29327,
-      "ledger_lines": 22780,
+      "calls": 49444,
+      "key1_calls": 8429,
+      "key2_calls": 21286,
+      "unattributed_calls": 19729,
+      "unattributed_after_ledger": 4440,
+      "fork_copies": 27547,
+      "ledger_lines": 23106,
       "backfill_lines": 7262,
       "ledger_since": "2026-11-20T14:40:38+08:00",
       "unmapped_models": [
@@ -4894,20 +4945,56 @@
       },
       {
         "date": "2026-12-14",
-        "requests": 112,
-        "tokens": 16793814,
+        "requests": 264,
+        "tokens": 27976215,
         "models": [
           {
             "model": "minimax-m4",
             "raw_models": [
               "MiniMax-M4"
             ],
-            "requests": 112,
-            "input": 239751,
-            "output": 77183,
-            "cache_read": 16476880,
+            "requests": 199,
+            "input": 383488,
+            "output": 145869,
+            "cache_read": 23462680,
             "cache_write": 0,
-            "tokens": 16793814
+            "tokens": 23992037
+          },
+          {
+            "model": "deepseek-v4.1-flash-1017",
+            "raw_models": [
+              "DeepSeek-V4.1-Flash"
+            ],
+            "requests": 46,
+            "input": 358955,
+            "output": 33632,
+            "cache_read": 1971072,
+            "cache_write": 0,
+            "tokens": 2363659
+          },
+          {
+            "model": "gpt-6.3-astra",
+            "raw_models": [
+              "gpt-6.3-astra"
+            ],
+            "requests": 10,
+            "input": 103058,
+            "output": 13963,
+            "cache_read": 1350066,
+            "cache_write": 0,
+            "tokens": 1467087
+          },
+          {
+            "model": "gpt-6.2-sol",
+            "raw_models": [
+              "gpt-6.2-sol"
+            ],
+            "requests": 9,
+            "input": 57343,
+            "output": 812,
+            "cache_read": 95277,
+            "cache_write": 0,
+            "tokens": 153432
           }
         ]
       }
