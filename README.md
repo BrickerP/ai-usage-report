@@ -221,8 +221,8 @@ Do not use `--force-reseed` for this migration.
   model families are split out into a dedicated `codex` series (appended onto the
   local Codex tool series); the Claude model family is split out into the
   Claude Code tool; other named models such as Grok,
-  DeepSeek, GLM, Kimi, and MiniMax form the residual series. Empty model names are
-  excluded as unclassified. Ownership matching recognizes provider prefixes
+  DeepSeek, GLM, Kimi, and MiniMax form the residual series. Billed calls with
+  empty model names appear under Other. Ownership matching recognizes provider prefixes
   separated by `/`, `.`, `:`, `,`, or `\\`, so names such as
   `anthropic.claude-*`, `openai.gpt-*`, and `provider.o3` are classified
   deterministically. Each snapshot records its account scope, timezone-aware
@@ -258,12 +258,14 @@ Do not use `--force-reseed` for this migration.
   source header, else the model's calls from any source); gateway model rows that
   include it carry `pricing_provenance: oneapi-estimated`.
 
-The collector resolves OpenCode names against model IDs observed in the same
-gateway window. Exact names win. Case, Unicode width, spaces, underscores and
+The collector resolves OpenCode names against model IDs observed in gateway
+statistics across the ledger. Exact names win. Case, Unicode width, spaces, underscores and
 hyphens can vary if precisely one ID matches. Version punctuation and suffixes
 remain significant. The checked-in aliases cover verified name changes such as
 an omitted provider or dated release. Ambiguous and unknown rows retain their
-tokens and carry `unpriced` until a rate is available.
+tokens and carry `unpriced` until a rate is available. If the last rate sample
+leaves the rolling window, an existing estimate is retained only for the same
+day, model and external token count.
 
 ### One API sign-in
 

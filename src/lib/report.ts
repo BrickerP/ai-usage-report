@@ -79,6 +79,7 @@ export type ReportDay = {
   date: string
   published: boolean
   cursorUnavailable?: boolean
+  claudeUnavailable?: boolean
   oneapiUnavailable?: boolean
   tokens: number | null
   cost: number | null
@@ -88,7 +89,11 @@ export type ReportDay = {
 }
 
 export function dayStateLabel(day: ReportDay): string {
-  const missing = [day.cursorUnavailable && 'Cursor', day.oneapiUnavailable && 'One API'].filter(Boolean)
+  const missing = [
+    day.cursorUnavailable && 'Cursor',
+    day.claudeUnavailable && 'Claude Code',
+    day.oneapiUnavailable && 'One API',
+  ].filter(Boolean)
   if (missing.length) return `${day.tokens === null ? '' : 'Partial · '}${missing.join(' and ')} unavailable`
   if (day.tokens === null) return 'Unavailable'
   return day.tokens === 0 ? 'Published zero' : 'Recorded'
@@ -758,14 +763,24 @@ function reportSeries(
   return result
 }
 
-function cursorDayUnavailable(row: DailyRow, source: SourceStatus | undefined): boolean {
-  // Historical reports may predate source status. Retained events also provide
-  // evidence of usage even if a later refresh couldn't cover their date.
-  if (!source || num(row, 'cursor_tokens') > 0 || num(row, 'cursor_cost') !== 0) return false
-  return !source.window_end || dateOrdinal(source.window_end) === null || row.date > source.window_end
-}
+type MissingDates = Record<ToolId, Set<string>>
 
-type MissingDates = { cursor: Set<string>; oneapi: Set<string> }
+function missingDates(rows: DailyRow[], status: UsagePayload['source_status']): MissingDates {
+  const missing: MissingDates = { codex: new Set(), cursor: new Set(), claude: new Set(), oneapi: new Set() }
+  // Codex also has independent local coverage. For account-only sources, preserve
+  // observed usage even when the latest refresh no longer covers that date.
+  for (const id of ['cursor', 'claude', 'oneapi'] as const) {
+    const source = status?.[id]
+    if (!source) continue
+    const end = source.window_end && dateOrdinal(source.window_end) !== null ? source.window_end : null
+    if (!end && source.status === 'fresh') continue
+    for (const row of rows) {
+      if (end && row.date <= end) continue
+      if (!row[`${id}_tokens`] && !row[`${id}_cost`]) missing[id].add(row.date)
+    }
+  }
+  return missing
+}
 
 function denseDaily(
   period: ResolvedPeriod,
@@ -784,12 +799,14 @@ function denseDaily(
   return datesBetween(period.range.start, period.range.end).map((date) => {
     const row = rowsByDate.get(date)
     const cursorUnavailable = missing.cursor.has(date) && (!toolId || toolId === 'cursor')
+    const claudeUnavailable = missing.claude.has(date) && (!toolId || toolId === 'claude')
     const oneapiUnavailable = missing.oneapi.has(date) && (!toolId || toolId === 'oneapi')
-    if (!row || (toolId && (cursorUnavailable || oneapiUnavailable))) {
+    if (!row || (toolId && missing[toolId].has(date))) {
       return {
         date,
         published: Boolean(row),
         cursorUnavailable,
+        claudeUnavailable,
         oneapiUnavailable,
         tokens: null,
         cost: null,
@@ -806,8 +823,7 @@ function denseDaily(
 
     if (!toolId || !tool) {
       const breakdown = tools.map((item) => {
-        const unavailable = (item.source === 'cursor' && cursorUnavailable) ||
-          (item.source === 'oneapi' && oneapiUnavailable)
+        const unavailable = missing[item.source].has(date)
         const point = families.get(item.id)?.days.get(date)
         const tokens = item.source === 'oneapi' ? point?.tokens ?? 0 : row[`${item.source}_tokens`]
         const cost = item.source === 'oneapi' ? point?.cost ?? 0 : row[`${item.source}_cost`]
@@ -826,6 +842,7 @@ function denseDaily(
         date,
         published: true,
         cursorUnavailable,
+        claudeUnavailable,
         oneapiUnavailable,
         tokens: TOOLS.reduce((sum, source) => sum + num(row, source.tokenKey), 0),
         cost: TOOLS.reduce((sum, source) => sum + num(row, source.costKey), 0),
@@ -935,9 +952,7 @@ function reportTools(
 ): { tools: ToolReport[]; oneapi: ToolReport } {
   const summary = summarizeRange(rows)
   const sources = summary.byTool.map((tool): ToolReport => {
-    const availableDays = rows.length - (
-      tool.id === 'cursor' || tool.id === 'oneapi' ? missing[tool.id].size : 0
-    )
+    const availableDays = rows.length - missing[tool.id].size
     return {
       id: tool.id,
       source: tool.id,
@@ -1016,21 +1031,14 @@ export function buildReport(payload: UsagePayload, requested: ReportView): Repor
   const family = period.view.tool ? families.get(period.view.tool) : undefined
   const toolId = family ? 'oneapi' : TOOLS.find((tool) => tool.id === period.view.tool)?.id ?? null
   const scopeId = family?.id ?? toolId
-  const gatewayEnd = payload.source_status?.oneapi?.window_end
-  const missing: MissingDates = { cursor: new Set(), oneapi: new Set() }
-  for (const row of period.rows) {
-    if (cursorDayUnavailable(row, payload.source_status?.cursor)) missing.cursor.add(row.date)
-    if (gatewayEnd && row.date > gatewayEnd && !row.oneapi_tokens && !row.oneapi_cost) {
-      missing.oneapi.add(row.date)
-    }
-  }
+  const missing = missingDates(period.rows, payload.source_status)
   const { tools, oneapi } = reportTools(period.rows, missing, families)
   const sourceRows = family ? allRows.map((row) => familyRow(row, family)) : allRows
   const { start, end } = period.range
   const scopedPeriod = family && start && end
     ? { ...period, rows: sourceRows.filter((row) => row.date >= start && row.date <= end) }
     : period
-  const scopeRows = toolId === 'cursor' || toolId === 'oneapi'
+  const scopeRows = toolId && missing[toolId].size
     ? scopedPeriod.rows.filter((row) => !missing[toolId].has(row.date))
     : scopedPeriod.rows
   const model = selectedModelName(sourceRows, toolId, period.view.model)

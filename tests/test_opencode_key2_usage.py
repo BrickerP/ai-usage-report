@@ -181,7 +181,6 @@ class LedgerJoinTests(unittest.TestCase):
 
         entry = day_models(result)[("2026-07-29", "Claude Sonnet 5.5")]
         self.assertEqual(entry["tokens"], 940)
-        self.assertEqual(result["stats"]["unmapped_models"], ["Claude Sonnet 5.5"])
 
     def test_a_forked_copy_is_counted_once(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -238,10 +237,10 @@ class LedgerJoinTests(unittest.TestCase):
 class ModelAndSectionTests(unittest.TestCase):
     def test_gateway_model_names(self):
         aliases = key2.load_aliases()
-        self.assertEqual(key2.gateway_model("Opus 5.5", aliases), ("claude-opus-5-5", True))
-        self.assertEqual(key2.gateway_model("DeepSeek-V4.1-Flash", aliases), ("deepseek-v4.1-flash-1017", True))
-        self.assertEqual(key2.gateway_model("gpt-6.2-sol", aliases), ("gpt-6.2-sol", True))
-        self.assertEqual(key2.gateway_model("Gemini 4 Carbon", aliases), ("Gemini 4 Carbon", False))
+        self.assertEqual(key2.gateway_model("Opus 5.5", aliases), "claude-opus-5-5")
+        self.assertEqual(key2.gateway_model("DeepSeek-V4.1-Flash", aliases), "deepseek-v4.1-flash-1017")
+        self.assertEqual(key2.gateway_model("gpt-6.2-sol", aliases), "gpt-6.2-sol")
+        self.assertEqual(key2.gateway_model("Gemini 4 Carbon", aliases), "Gemini 4 Carbon")
 
     def test_merge_replaces_reread_days_but_never_lowers_one(self):
         existing = {

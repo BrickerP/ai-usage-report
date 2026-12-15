@@ -95,6 +95,7 @@ test('a 90-day calendar keeps an unpublished day null and reports 89 recorded ro
       date: missingDate,
       published: false,
       cursorUnavailable: false,
+      claudeUnavailable: false,
       oneapiUnavailable: false,
       tokens: null,
       cost: null,
@@ -438,7 +439,7 @@ test('gateway families partition the source and support new prefixes without con
   const payload = usagePayload([
     dailyRow(dayAt(0), {
       codex_tokens: 23, codex_cost: 4,
-      oneapi_tokens: 100, oneapi_cost: 8, oneapi_cache_read: 20,
+      oneapi_tokens: 100, oneapi_cost: 8, oneapi_cache_read: 20, oneapi_cache_write: 6,
       oneapi_models: [
         { model: 'gemini-4-neon', tokens: 40, cost: 2, input: 10, cache_read: 20, cache_write: 6, output: 4 },
         { model: 'Gemini 4 Carbon', tokens: 12, cost: 0, input: 12, pricing_provenance: 'unpriced' },
@@ -468,7 +469,8 @@ test('gateway families partition the source and support new prefixes without con
 
   const gemini = buildReport(payload, parseReportView('?family=gemini'))
   assert.equal(gemini.scope.label, 'Gemini')
-  assert.equal(gemini.scope.cacheShare, 20 / 52)
+  assert.equal(gemini.scope.cacheShare, (20 + 6) / 52)
+  assert.equal(all.scope.cache, gemini.scope.cache)
   assert.equal(gemini.scope.unpriced, true)
   assert.deepEqual(gemini.parts.range.map((part) => part.tokens), [22, 20, 6, 4, 0, 0])
   assert.equal(gemini.models.full.length, 2)
@@ -498,4 +500,32 @@ test('a stale gateway does not report missing days as zero for families or the O
   const all = buildReport(payload, DEFAULT_REPORT_VIEW)
   assert.equal(all.daily[1].tokens, 44)
   assert.equal(dayStateLabel(all.daily[1]), 'Partial · One API unavailable')
+})
+
+test('Claude and One API use their own coverage, retaining observed days without masking Codex', () => {
+  const payload = usagePayload([
+    dailyRow(dayAt(0)),
+    dailyRow(dayAt(1), { codex_tokens: 42 }),
+    dailyRow(dayAt(2), {
+      claude_tokens: 11, claude_cost: 1, claude_models: [{ model: 'opus', tokens: 11, cost: 1 }],
+      oneapi_tokens: 5, oneapi_cost: 2, oneapi_models: [{ model: 'gemini-4-neon', tokens: 5, cost: 2 }],
+    }),
+  ])
+  payload.source_status.claude = { status: 'stale', window_end: dayAt(0) }
+  payload.source_status.oneapi = { status: 'failed' }
+  payload.source_status.codex = { status: 'stale', window_end: dayAt(0) }
+  const report = (query) => buildReport(payload, parseReportView(query))
+  const tokens = (query) => report(query).daily.map((day) => day.tokens)
+  assert.deepEqual(tokens('?tool=claude'), [0, null, 11])
+  assert.deepEqual(tokens('?tool=claude&model=opus'), [0, null, 11])
+  assert.deepEqual(tokens('?family=gemini'), [null, null, 5])
+  assert.deepEqual(tokens('?tool=codex'), [0, 42, 0])
+  assert.deepEqual(tokens(''), [0, 42, 16])
+  const all = report('')
+  assert.equal(all.tools.find((entry) => entry.id === 'claude').availableDays, 2)
+  assert.equal(all.oneapi.availableDays, 1)
+  assert.equal(all.daily[1].breakdown.find((entry) => entry.id === 'tool:claude').cost, null)
+  assert.equal(dayStateLabel(all.daily[1]), 'Partial · Claude Code and One API unavailable')
+  payload.source_status.claude = { status: 'failed', window_end: '' }
+  assert.deepEqual(tokens('?tool=claude'), [null, null, 11])
 })

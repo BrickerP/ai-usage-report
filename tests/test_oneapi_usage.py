@@ -227,7 +227,7 @@ class OneApiExclusiveAggregationTests(unittest.TestCase):
         self.assertAlmostEqual(oneapi_usage.quota_to_cny(212_468), 0.849872)
         self.assertAlmostEqual(oneapi_usage.quota_to_usd(212_468), 0.11898208)
 
-    def test_empty_model_is_not_added_to_exclusive_totals(self):
+    def test_empty_model_is_counted_once_as_unclassified(self):
         result = oneapi_usage.aggregate_rows(
             [row("", prompt=123, quota=456)],
             timezone="Asia/Shanghai",
@@ -235,9 +235,11 @@ class OneApiExclusiveAggregationTests(unittest.TestCase):
             window_end="2026-07-29",
         )
 
-        self.assertEqual(result["totals"]["total_tokens"], 0)
+        self.assertEqual(result["totals"]["total_tokens"], 123)
         self.assertEqual(result["unclassified"]["requests"], 1)
-        self.assertEqual(result["daily_timeline"], [])
+        self.assertEqual(result["included_request_count"], 1)
+        self.assertEqual(result["daily_timeline"][0]["model_breakdowns"][0]["model"], "unclassified")
+        self.assertEqual(result["totals"]["quota"], 456)
 
     def test_daily_cost_is_derived_from_filtered_quota(self):
         result = oneapi_usage.aggregate_rows(
@@ -811,6 +813,29 @@ class OneApiReconciliationTests(unittest.TestCase):
                 self.assertEqual((model["total_tokens"], model["quota_total"]), (40, 120))
                 self.assertEqual(model["pricing_provenance"], "oneapi-estimated")
                 self.assertEqual(merged["raw_totals"]["total_tokens"], 40)
+
+    def test_rolling_window_keeps_the_id_and_estimate_for_unchanged_external_usage(self):
+        prior = self.account_snapshot([row("acme-7-pro", date="2026-07-27", prompt=10, quota=30)])
+        fragments = [self.key2_fragment("mac", [
+            {"date": "2026-07-29", "model": "Acme 7 Pro", "input": 50},
+        ])]
+        prior = usage_report.add_key2_usage(prior, fragments, timezone="Asia/Shanghai")
+        current = self.account_snapshot([])
+        current["window"]["start"] = "2026-07-28"
+        fragments.append(self.key2_fragment("mac-b", [
+            {"date": "2026-07-30", "model": "Acme 7 Pro", "input": 50},
+        ]))
+        merged = usage_report.add_key2_usage(
+            current, fragments, timezone="Asia/Shanghai", prior=prior,
+        )
+        earlier, later = [day["model_breakdowns"][0] for day in merged["daily_timeline"]]
+        self.assertEqual(earlier["model"], "acme-7-pro")
+        self.assertEqual(earlier["quota_total"], 150)
+        self.assertEqual(later["model"], "acme-7-pro")
+        self.assertEqual(later["pricing_provenance"], "unpriced")
+        self.assertEqual(later["quota_total"], 0)
+        self.assertEqual(oneapi_usage.classify_model("Claude Future 8"), "claude")
+        self.assertEqual(oneapi_usage.classify_model("GPT 8 Future"), "codex")
 
     def test_unknown_ambiguous_and_distinct_versions_are_never_guessed(self):
         account = [

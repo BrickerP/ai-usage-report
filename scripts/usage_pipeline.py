@@ -903,6 +903,7 @@ def add_key2_usage(
     fragments: list[dict[str, Any]],
     *,
     timezone: str,
+    prior: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Combine a fresh account snapshot with external keys.
 
@@ -915,7 +916,7 @@ def add_key2_usage(
     end = str(window.get("end") or "")
     account_rows = [row for row in snapshot.get("rows") or [] if isinstance(row, dict)]
     points, machines = key2_points_from_fragments(fragments, start, end)
-    key2_rows, unpriced = oneapi_usage.price_key2_rows(account_rows, points)
+    key2_rows, unpriced = oneapi_usage.price_key2_rows(account_rows, points, prior=prior)
     combined = oneapi_usage.aggregate_rows(
         [*account_rows, *key2_rows],
         timezone=timezone,
@@ -3296,7 +3297,10 @@ def collect_usage(
             }
 
     if oneapi_refresh_complete:
-        oneapi_data = add_key2_usage(oneapi_data, status_fragments, timezone=timezone)
+        oneapi_data = add_key2_usage(
+            oneapi_data, status_fragments, timezone=timezone,
+            prior=prior_oneapi if prior_oneapi_compatible else None,
+        )
 
     if not comate and isinstance(prior_oneapi.get("legacy_comate"), dict):
         comate = {

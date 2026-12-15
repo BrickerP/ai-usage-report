@@ -84,14 +84,10 @@ def load_aliases(path: Path = ALIASES_PATH) -> dict[str, str]:
     return {str(key): str(value) for key, value in aliases.items()}
 
 
-def gateway_model(model_id: Any, aliases: dict[str, str]) -> tuple[str, bool]:
-    """Map an OpenCode model ID to the name the gateway logs, if known."""
+def gateway_model(model_id: Any, aliases: dict[str, str]) -> str:
+    """Apply verified renames. Formatting and rates need the gateway snapshot."""
     name = str(model_id or "").strip()
-    if name in aliases:
-        return aliases[name], True
-    if name and not any(character.isspace() for character in name):
-        return name.lower(), True
-    return name or "unknown", False
+    return aliases.get(name, name or "unknown")
 
 
 def read_calls(db_path: Path, since_ms: int) -> list[dict[str, Any]]:
@@ -222,10 +218,8 @@ def collect_key2_daily(
             if ledger_stats["first_line_at"]
             else ""
         ),
-        "unmapped_models": [],
     }
     by_day: dict[str, dict[str, dict[str, Any]]] = defaultdict(dict)
-    unmapped: set[str] = set()
     for members in groups.values():
         call = members[0]
         stats["fork_copies"] += len(members) - 1
@@ -253,9 +247,7 @@ def collect_key2_daily(
         stats[counter] = stats.get(counter, 0) + 1
         if line["key"] == 1:
             continue
-        model, mapped = gateway_model(call["model"], model_aliases)
-        if not mapped:
-            unmapped.add(model)
+        model = gateway_model(call["model"], model_aliases)
         entry = by_day[day].setdefault(
             model,
             {"model": model, "raw_models": [], "requests": 0, **{field: 0 for field in TOKEN_FIELDS}, "tokens": 0},
@@ -266,7 +258,6 @@ def collect_key2_daily(
         for field in TOKEN_FIELDS:
             entry[field] += call[field]
         entry["tokens"] += call_tokens(call)
-    stats["unmapped_models"] = sorted(unmapped)
     daily = []
     for day in sorted(by_day):
         models = sorted(by_day[day].values(), key=lambda entry: (-entry["tokens"], entry["model"]))

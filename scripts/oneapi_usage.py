@@ -137,7 +137,7 @@ def canonical_model_name(model_name: Any) -> str:
 
 
 def classify_model(model_name: Any) -> str:
-    model = str(model_name or "").strip()
+    model = "-".join(str(model_name or "").split())
     if not model:
         return "unclassified"
     if CLAUDE_MODEL_RE.search(model):
@@ -440,6 +440,7 @@ def aggregate_rows(
     raw_tokens = 0
     raw_quota = 0
     raw_requests = 0
+    included_requests = 0
 
     for row in rows:
         if not isinstance(row, dict):
@@ -457,7 +458,11 @@ def aggregate_rows(
             unclassified["requests"] += requests
             unclassified["tokens"] += tokens
             unclassified["quota"] += quota
-            continue
+            if not date_key:
+                continue
+            # A billed request without a model still belongs in the ledger.
+            raw_model, owner = "unclassified", "oneapi"
+        included_requests += requests
         acc = targets[owner][date_key][canonical_model_name(raw_model)]
         acc["raw_models"].add(row.get("raw_model") or raw_model)
         acc["input_tokens"] += safe_int(row.get("input"))
@@ -518,7 +523,7 @@ def aggregate_rows(
         "ownership_rule_version": OWNERSHIP_RULE_VERSION,
         "timezone": timezone,
         "request_count": raw_requests,
-        "included_request_count": raw_requests - unclassified["requests"],
+        "included_request_count": included_requests,
         "window": window,
         "history": history(daily),
         "raw_totals": {
@@ -543,7 +548,7 @@ def key2_rates(account_rows: list[dict[str, Any]]) -> dict[str, float]:
     """Quota per token for each model, from this account's own calls.
 
     Rows without a source header are OpenCode's key-1 calls: the key split
-    sends the same request stream to the second key, so their token mix and
+    sends the same request stream to the external keys, so their token mix and
     price match. A model without such rows uses its calls from any source.
     """
     opencode: dict[str, list[int]] = defaultdict(lambda: [0, 0])
@@ -575,14 +580,34 @@ def model_words(name: str) -> tuple[str, ...]:
 def price_key2_rows(
     account_rows: list[dict[str, Any]],
     key2_points: dict[str, dict[str, dict[str, int]]],
+    *,
+    prior: dict[str, Any] | None = None,
 ) -> tuple[list[dict[str, Any]], list[str]]:
-    """Resolve OpenCode names against this window's observed gateway models.
+    """Resolve OpenCode names against observed gateway models.
 
     Use the same identity for pricing and grouping. Exact IDs win. Never
     choose a rate by family or guess between multiple gateway spellings.
     """
     rates = key2_rates(account_rows)
     candidates: dict[tuple[str, ...], set[str]] = defaultdict(set)
+    # The last account sample can age out before the last external call.
+    # Keep its observed ID and only reuse a prior estimate for the same
+    # day, model and token count, never as a rate for new usage.
+    prior = prior or {}
+    estimates: dict[tuple[str, str, int], int] = {}
+    for series in (prior, prior.get("codex") or {}, prior.get("claude") or {}):
+        for day in series.get("daily_timeline") or []:
+            if day.get("source") == "comate-local":
+                continue
+            for entry in day.get("model_breakdowns") or []:
+                name = entry.get("canonical_model")
+                if not name:
+                    continue
+                tokens = safe_int(entry.get("total_tokens"))
+                if tokens > safe_int(entry.get("key2_tokens")):
+                    candidates[model_words(name)].add(name)
+                elif entry.get("pricing_provenance") == "oneapi-estimated" and entry.get("quota_total"):
+                    estimates[day["date"], name, tokens] = entry["quota_total"]
     for raw in account_rows:
         name = canonical_model_name(raw.get("model_name"))
         if name:
@@ -609,10 +634,12 @@ def price_key2_rows(
                 "estimated": True,
             }
             rate = rates.get(name)
-            if rate is None:
+            tokens = row_tokens(row)
+            quota = round(tokens * rate) if rate is not None else estimates.get((date_key, name, tokens))
+            if quota is None:
                 unpriced.add(model)
                 row["unpriced"] = True
-            row["quota"] = round(row_tokens(row) * rate) if rate is not None else 0
+            row["quota"] = quota or 0
             rows.append(row)
     return rows, sorted(unpriced)
 
