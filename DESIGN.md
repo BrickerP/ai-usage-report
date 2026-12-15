@@ -47,8 +47,10 @@ unpublished dates at either edge, including windows containing only missing rows
 
 ### Tool and model folios
 
-One instrument register selects All tools or one of the four mutually exclusive
-tools. Selecting a tool clears a previous model/day selection. Models retain the
+The register offers All tools, Codex, Claude Code, Cursor and the families
+observed in One API. The One API subtotal is a separate selection. All counts
+each family once. The overview stacks leading series and groups the remainder
+while keeping individual families selectable. Changing scope clears model and day. Models retain the
 existing top-four, conserving Other group and complete index. The complete index
 shows exact tokens, share and cost; identified models can be focused, legacy
 unattributed rows cannot. A focused model outside the top four remains visible.
@@ -105,7 +107,7 @@ dates and stale/failed sources have explicit states.
 
 ## URLs and accessibility
 
-Existing `tool/model/range/from/to/day` deep links remain canonical. Custom dates
+Use `family` or `tool` with `model/range/from/to/day` for deep links. Custom dates
 take precedence over presets. The selected date can be inspected in every scope;
 only an identified model's explicitly committed date is written as `day`. An
 internal default date must not leak into the URL. Unknown/invalid state is cleared

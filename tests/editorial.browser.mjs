@@ -234,11 +234,36 @@ test('all-time and calendar presets match the published ledger', async ({ page, 
   }
   await page.getByRole('img', { name: /usage chart/i }).waitFor({ state: 'visible' })
   const legend = page.getByRole('list', { name: 'Plotted series', exact: true })
-  assert.equal(await legend.getByRole('listitem').count(), TOOLS.length)
-  for (const label of TOOL_LABELS) {
-    await legend.getByText(label, { exact: true }).waitFor({ state: 'visible' })
+  assert.equal(await legend.getByRole('listitem').count(), 5)
+  await legend.getByText(/Remaining · /).waitFor({ state: 'visible' })
+  assert.doesNotMatch(await legend.innerText(), /One API/)
+  for (const label of ['Codex', 'Claude Code', 'Cursor', 'Gemini', 'MiniMax', 'Kimi', 'DeepSeek', 'Grok', 'ERNIE', 'GLM']) {
+    await page.locator('.tool-strip').getByText(label, { exact: true }).waitFor({ state: 'visible' })
   }
   assert.doesNotMatch(await page.locator('.pattern-note').textContent(), /No active dates/i)
+})
+
+test('gateway families drill down by model and the subtotal stays separate', async ({ page, origin }) => {
+  const rows = payload.daily
+  const family = rows.flatMap((row) => row.oneapi_models ?? [])
+    .filter(({ model }) => model.toLowerCase().startsWith('gemini'))
+  const neon = family.find(({ model }) => model === 'gemini-4-neon')
+  assert.ok(neon)
+  await gotoClean(page, origin)
+  await page.locator('[data-family="gemini"]').click()
+  await page.waitForURL((url) => url.searchParams.get('family') === 'gemini')
+  const scope = page.locator('[data-testid="scope-total"]')
+  await expectRaw(scope, family.reduce((sum, entry) => sum + entry.tokens, 0), 'Gemini tokens')
+  await page.getByRole('button', { name: /model index/i }).click()
+  await page.locator('#model-index-region [data-model="gemini-4-neon"]').click()
+  const expected = summarize(rows, 'oneapi', neon.model)
+  await expectRaw(scope, expected.tokens, 'Neon tokens')
+  await expectRaw(page.locator('[data-testid="scope-cost"]'), expected.cost, 'Neon cost')
+  await page.reload({ waitUntil: 'networkidle' })
+  await expectRaw(scope, expected.tokens, 'Neon URL')
+  await page.locator('[data-tool="oneapi"]').click()
+  await expectRaw(scope, summarize(rows, 'oneapi').tokens, 'One API subtotal')
+  await page.waitForURL((url) => !url.searchParams.has('family') && url.searchParams.get('tool') === 'oneapi')
 })
 
 test('tool and exact model scopes preserve token and cost totals', async ({ page, origin }) => {

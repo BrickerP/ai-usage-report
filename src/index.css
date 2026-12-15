@@ -332,31 +332,52 @@ button:disabled {
   border-bottom: 3px solid var(--ink);
 }
 
-.tool-strip {
-  min-width: 0;
-  display: grid;
-  grid-template-columns: 150px repeat(5, minmax(0, 1fr));
-  border-block: 1px solid var(--ink);
-}
-
-.tool-strip h2 {
+.register-heading {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  column-gap: 12px;
+}
+
+.register-heading h2 {
   margin: 0;
-  padding: 10px 10px 10px 0;
+}
+
+.gateway-subtotal {
+  text-align: left;
+  font-size: 0.75rem;
+}
+
+.gateway-subtotal[aria-pressed='true'],
+.gateway-notice {
   color: var(--red);
-  font-size: 0.6875rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+}
+
+.gateway-notice {
+  margin: 10px 0 0;
+  font-size: 0.75rem;
+}
+
+.tool-strip {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  border-block: 1px solid var(--ink);
+  gap: 1px;
 }
 
 .tool-choice {
   min-width: 0;
   border: 0;
-  border-left: 1px solid var(--rule);
-  background: transparent;
+  outline: 1px solid var(--rule);
+  background: var(--paper);
   padding: 9px 10px;
+  overflow-wrap: anywhere;
   text-align: left;
+}
+
+.tool-choice:hover {
+  background: var(--paper-raised);
 }
 
 .tool-choice[aria-pressed='true'] {
@@ -405,6 +426,12 @@ button:disabled {
   margin: 0;
   font-family: Georgia, "Times New Roman", serif;
   font-weight: 400;
+}
+
+.model-heading-row h2,
+.chart-heading h2,
+.scope-name {
+  overflow-wrap: anywhere;
 }
 
 .model-heading-row h2 {
@@ -788,15 +815,7 @@ td:nth-child(n + 2) {
 
 @media (max-width: 900px) {
   .tool-strip {
-    grid-template-columns: 130px repeat(2, minmax(0, 1fr));
-  }
-
-  .tool-strip h2 {
-    grid-row: span 3;
-  }
-
-  .tool-choice {
-    border-top: 1px solid var(--rule);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -837,30 +856,11 @@ td:nth-child(n + 2) {
   }
 
   .tool-strip {
-    grid-template-columns: 1fr;
-  }
-
-  .tool-strip h2 {
-    grid-row: auto;
-    padding: 10px 0;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .tool-choice {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    border-top: 1px solid var(--rule);
-    border-left: 0;
-  }
-
-  .tool-choice span,
-  .tool-choice small {
-    margin: 0;
-    text-align: right;
-  }
-
-  .tool-choice small {
-    grid-column: 1 / -1;
+    padding-inline: 7px;
   }
 
   .model-heading-row,

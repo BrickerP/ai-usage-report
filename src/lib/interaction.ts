@@ -1,4 +1,5 @@
 import type { ToolId } from './usage'
+import type { ScopeId } from './families'
 
 export function nextSeriesIndex(
   key: string,
@@ -16,7 +17,7 @@ export function nextSeriesIndex(
 export type ViewPreset = '7' | '30' | '90' | 'all'
 
 export type ReportViewState = {
-  tool: ToolId | null
+  tool: ScopeId | null
   model: string | null
   preset: ViewPreset | null
   from: string | null
@@ -31,7 +32,10 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 export function parseReportView(search: string): ReportViewState {
   const params = new URLSearchParams(search)
   const rawTool = params.get('tool') as ToolId | null
-  const tool = rawTool && TOOL_IDS.has(rawTool) ? rawTool : null
+  const family = params.get('family')?.trim().toLowerCase()
+  const tool: ScopeId | null = family && family.length <= 160
+    ? `family:${family}`
+    : rawTool && TOOL_IDS.has(rawTool) ? rawTool : null
   const rawModel = params.get('model')?.trim() ?? ''
   const model =
     tool && rawModel && rawModel.length <= 160 ? rawModel : null
@@ -61,7 +65,11 @@ export function buildReportViewSearch(
 ): string {
   const params = new URLSearchParams(currentSearch)
 
-  if (view.tool) params.set('tool', view.tool)
+  params.delete('family')
+  if (view.tool?.startsWith('family:')) {
+    params.delete('tool')
+    params.set('family', view.tool.slice('family:'.length))
+  } else if (view.tool) params.set('tool', view.tool)
   else params.delete('tool')
 
   if (view.tool && view.model) params.set('model', view.model)

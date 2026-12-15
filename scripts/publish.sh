@@ -51,9 +51,7 @@ PULL_RETRY_ATTEMPTS="${AI_USAGE_PULL_RETRY_ATTEMPTS:-3}"
 PULL_RETRY_DELAY_SECONDS="${AI_USAGE_PULL_RETRY_DELAY_SECONDS:-60}"
 AI_USAGE_TIMEZONE="${AI_USAGE_TIMEZONE:-Asia/Shanghai}"
 AI_USAGE_MACHINE_ID="${AI_USAGE_MACHINE_ID:-}"
-ONEAPI_STATE_PATH="${ONEAPI_STATE_PATH:-${HOME}/Library/Application Support/ai-usage-report/oneapi-chrome-state.json}"
 ONEAPI_STATUS_PATH="${ONEAPI_STATUS_PATH:-${HOME}/Library/Application Support/ai-usage-report/oneapi-status.json}"
-export ONEAPI_STATE_PATH
 export ONEAPI_STATUS_PATH
 
 log() { printf '[%s] %s\n' "$(date '+%F %T')" "$*"; }
@@ -645,19 +643,6 @@ recover_codex_cache_transaction() {
     --recover-codex-cache-transaction
 }
 
-require_oneapi_state() {
-  local state_path="$ONEAPI_STATE_PATH"
-  if [[ -f "$HOME/Projects/ai-usage-report/scripts/oneapi_usage.py" ]]; then
-    log "One API usage script found"
-  fi
-  if [[ ! -f "$state_path" ]]; then
-    log "WARN: One API chrome state not found at $state_path"
-    log "WARN: the prior One API series will be kept. To refresh the session:"
-    log "  chrome-use open https://oneapi-comate.baidu-int.com/log"
-    log "  chrome-use state save $state_path"
-  fi
-}
-
 notify_oneapi_status() {
   [[ -s "$ONEAPI_STATUS_PATH" ]] || return 0
 
@@ -669,20 +654,12 @@ try:
 except (OSError, ValueError):
     raise SystemExit(1)
 notice = payload.get("notification") if isinstance(payload, dict) else {}
-session = payload.get("session") if isinstance(payload, dict) else {}
 if not isinstance(notice, dict) or not notice.get("required"):
     raise SystemExit(0)
 key = str(notice.get("dedupe_key") or "")
-warning = str(session.get("warning") or "") if isinstance(session, dict) else ""
 code = str(payload.get("error_code") or "") if isinstance(payload, dict) else ""
-if not key:
-    raise SystemExit(0)
-if code:
+if key and code:
     print(key + "\t" + code)
-elif warning == "oneapi_auth_expiring":
-    print(key + "\texpiry")
-else:
-    print(key + "\treauth")
 ' "$ONEAPI_STATUS_PATH")"; then
     log "WARN: could not read One API notification status"
     return 0
@@ -700,11 +677,11 @@ else:
 
   title="AI Usage · One API"
   case "$kind" in
-    expiry)
-      message="One API 应用会话将在 48 小时内到期；脚本会尝试静默续期，只有 UUAP 要求确认时才需介入。"
+    oneapi_account_mismatch)
+      message="Chrome 中的 One API 账号不匹配。请切换回报表账号，下次采集将自动补齐。"
       ;;
     oneapi_browser_unavailable)
-      message="One API 采集失败（浏览器不可用）；本次发布沿用旧快照，今天的用量可能不完整，请检查后手动重跑。"
+      message="One API 无法连接 Chrome，请检查浏览器和 chrome-use 扩展。历史数据已保留。"
       ;;
     oneapi_network_unavailable)
       message="One API 采集失败（网络不可用）；本次发布沿用旧快照，今天的用量可能不完整。"
@@ -713,7 +690,7 @@ else:
       message="One API 采集失败（数据刷新异常）；本次发布沿用旧快照，今天的用量可能不完整。"
       ;;
     *)
-      message="One API 需要重新登录；历史用量已保留，本次发布不会清零。"
+      message="请在日常 Chrome 中登录 One API。历史数据已保留，下次采集将自动补齐。"
       ;;
   esac
   if /usr/bin/osascript \
@@ -738,20 +715,9 @@ else:
 ONEAPI_CACHE_READY_PATH=""
 ONEAPI_LIVE_ATTEMPTED=0
 collect_oneapi_cache() {
-  local state_path="$ONEAPI_STATE_PATH"
   local cache_path="${ONEAPI_CACHE_PATH:-/tmp/oneapi-cache.json}"
   local cache_dir temp_path
   ONEAPI_CACHE_READY_PATH=""
-  if [[ ! -f "$state_path" ]]; then
-    log "One API state not found; skipping One API account collection"
-    ONEAPI_LIVE_ATTEMPTED=1
-    python3 "$ROOT/scripts/oneapi_usage.py" \
-      --state-path "$state_path" \
-      --status-out "$ONEAPI_STATUS_PATH" \
-      --days 31 >/dev/null 2>/dev/null || true
-    notify_oneapi_status
-    return 0
-  fi
   cache_dir="$(dirname "$cache_path")"
   if ! mkdir -p "$cache_dir"; then
     log "WARN: could not create One API cache directory ${cache_dir}; merge will keep prior series"
@@ -769,7 +735,6 @@ collect_oneapi_cache() {
   log "collecting complete 31-day One API account snapshot → ${cache_path}"
   ONEAPI_LIVE_ATTEMPTED=1
   if python3 "$ROOT/scripts/oneapi_usage.py" \
-      --state-path "$state_path" \
       --status-out "$ONEAPI_STATUS_PATH" \
       --days 31 \
       > "$temp_path" \
@@ -1026,9 +991,6 @@ require_backfill_at_remote_tip
 if (( SKIP_COLLECT == 0 && BACKFILL_CODEX_CACHE == 0 )); then
   log "capturing local usage → public/machines/ (network-independent)"
   collect_local_usage
-
-  log "checking One API chrome session state"
-  require_oneapi_state
 fi
 
 if (( SKIP_PUSH == 0 )); then

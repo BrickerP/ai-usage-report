@@ -78,7 +78,7 @@ class OpenCodeHome:
         )
         self.db.commit()
 
-    def line(self, session: str, t: int, key: int, *, kind: str = "primary", status: int = 200, backfill: bool = False) -> None:
+    def line(self, session: str, t: int, key: object, *, kind: str = "primary", status: int = 200, backfill: bool = False) -> None:
         name = "backfill-2026-07.jsonl" if backfill else "requests-2026-07.jsonl"
         with (self.ledger / name).open("a", encoding="utf-8") as handle:
             handle.write(json.dumps({"t": t, "s": session, "k": kind, "key": key, "st": status}) + "\n")
@@ -129,6 +129,46 @@ class LedgerJoinTests(unittest.TestCase):
 
         self.assertEqual(result["stats"]["key1_calls"], 1)
         self.assertEqual(result["daily"], [])
+
+    def test_all_external_slots_are_joined_before_counting_retries_and_forks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = OpenCodeHome(tmp)
+            env.call("parent", BASE, input=20)
+            env.call("fork", BASE, input=20)
+            env.line("parent", BASE + 1_000, 1)
+            env.line("parent", BASE + 2_000, 2)
+            env.line("parent", BASE + 3_000, 3)
+            env.call("parent", BASE + 10_000, input=40)
+            env.line("parent", BASE + 11_000, 3)
+            env.line("parent", BASE + 12_000, 1)
+            env.call("parent", BASE + 20_000, input=60)
+            env.line("parent", BASE + 21_000, 2)
+            env.line("parent", BASE + 22_000, 3, status=403)
+            env.call("parent", BASE + 30_000, kind="compaction", input=80)
+            env.line("parent", BASE + 31_000, 4, kind="compaction")
+
+            result = env.collect()
+
+        stats = result["stats"]
+        self.assertEqual([stats[f"key{i}_calls"] for i in range(1, 5)], [1, 1, 1, 1])
+        self.assertEqual((stats["calls"], stats["fork_copies"], stats["unattributed_calls"]), (4, 1, 0))
+        day = result["daily"][0]
+        self.assertEqual((day["requests"], day["tokens"]), (3, 190))
+        self.assertEqual(key2.section_daily({"version": 1, **result})[0]["models"][0]["input"], 160)
+
+    def test_invalid_key_numbers_cannot_override_an_attributed_call(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = OpenCodeHome(tmp)
+            env.call("parent", BASE)
+            env.line("parent", BASE + 1_000, 3)
+            for key in (0, -1, True, 1.5, None):
+                env.line("parent", BASE + 2_000, key)
+
+            result = env.collect()
+
+        self.assertEqual(result["stats"]["ledger_lines"], 1)
+        self.assertEqual(result["stats"]["key3_calls"], 1)
+        self.assertEqual(result["daily"][0]["tokens"], 110)
 
     def test_compaction_uses_the_first_compaction_line_after_it_starts(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -228,6 +268,23 @@ class ModelAndSectionTests(unittest.TestCase):
             [("2026-06-01", 5), ("2026-07-28", 50), ("2026-07-29", 20), ("2026-07-30", 1)],
         )
         self.assertEqual(merged["stats"], {"calls": 3, "kept_higher_dates": ["2026-07-28"]})
+
+    def test_recollecting_an_equal_day_replaces_its_attribution_without_adding_twice(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = OpenCodeHome(tmp)
+            env.call("parent", BASE)
+            env.line("parent", BASE + 1_000, 2)
+            previous = env.collect()
+            previous["daily"][0]["models"][0]["model"] = "Opus 5.5"
+            env.line("parent", BASE + 2_000, 3)
+            fresh = env.collect()
+
+        merged = key2.merge_section(previous, fresh, since="2026-07-27", collected_at="now")
+        self.assertEqual(merged["stats"]["key2_calls"], 0)
+        self.assertEqual(merged["stats"]["key3_calls"], 1)
+        self.assertEqual(merged["stats"]["kept_higher_dates"], [])
+        self.assertEqual(merged["daily"], fresh["daily"])
+        self.assertEqual(merged["daily"][0]["tokens"], 110)
 
     def test_section_daily_rejects_components_that_disagree(self):
         section = {

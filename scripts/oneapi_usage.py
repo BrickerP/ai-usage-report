@@ -14,11 +14,13 @@ import hashlib
 import json
 import os
 import re
-import subprocess
+import secrets
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
@@ -29,18 +31,10 @@ ONEAPI_BASE = "https://oneapi-comate.baidu-int.com"
 DEFAULT_TZ = "Asia/Shanghai"
 # /api/mine/usage_statistics reports gateway calendar days in this zone.
 GATEWAY_TIMEZONE = "Asia/Shanghai"
-DEFAULT_STATE_PATH = str(
-    Path.home()
-    / "Library"
-    / "Application Support"
-    / "ai-usage-report"
-    / "oneapi-chrome-state.json"
-)
 QUOTA_PER_CNY = 250_000
 USD_PER_CNY = 0.14
 ACCOUNTING_VERSION = 2
 DEFAULT_DAYS = 31
-AUTH_EXPIRY_WARNING_HOURS = 48
 STATUS_VERSION = 1
 OWNERSHIP_RULE = "codex_family_to_codex_claude_family_to_claude_remainder_to_oneapi"
 OWNERSHIP_RULE_VERSION = 3
@@ -82,8 +76,8 @@ class OneApiNetworkUnavailable(OneApiCollectorError):
     exit_code = 22
 
 
-class OneApiStateUnavailable(OneApiCollectorError):
-    error_code = "oneapi_state_unavailable"
+class OneApiAccountMismatch(OneApiCollectorError):
+    error_code = "oneapi_account_mismatch"
     exit_code = 23
 
 
@@ -262,7 +256,7 @@ def snapshot_id_for_rows(
         normalized_rows.append(
             {
                 "date": str(row.get("date") or ""),
-                "raw_model": raw_model,
+                "raw_model": row.get("raw_model") or raw_model,
                 "canonical_model": canonical_model_name(raw_model),
                 "owner": classify_model(raw_model),
                 "source": str(row.get("source") or ""),
@@ -311,6 +305,7 @@ def _new_model_acc() -> dict[str, Any]:
         "count": 0,
         "quota_total": 0,
         "estimated_tokens": 0,
+        "unpriced_tokens": 0,
         "raw_models": set(),
     }
 
@@ -350,9 +345,11 @@ def _model_breakdown(
         "cost_usd": quota_to_usd(model_totals["quota_total"]),
     }
     if model_totals["estimated_tokens"]:
-        # Second-key traffic is metered locally; its quota is an estimate.
+        # The fragment field covers every key outside the signed-in account.
         breakdown["key2_tokens"] = model_totals["estimated_tokens"]
-        breakdown["pricing_provenance"] = "oneapi-estimated"
+        breakdown["pricing_provenance"] = (
+            "unpriced" if model_totals["unpriced_tokens"] else "oneapi-estimated"
+        )
     return breakdown
 
 
@@ -432,7 +429,7 @@ def aggregate_rows(
     being excluded.  Claude model family traffic is split out into a dedicated
     ``claude`` series destined for the "Claude Code" tool; every other model
     remains the residual "One API" series.  Rows marked ``estimated`` are the
-    second key's locally metered traffic and are summed with the account rows.
+    locally metered external keys and are summed with the account rows.
     """
     tz = resolve_tz(timezone)
     targets: dict[str, dict[str, dict[str, dict[str, Any]]]] = {
@@ -462,7 +459,7 @@ def aggregate_rows(
             unclassified["quota"] += quota
             continue
         acc = targets[owner][date_key][canonical_model_name(raw_model)]
-        acc["raw_models"].add(raw_model)
+        acc["raw_models"].add(row.get("raw_model") or raw_model)
         acc["input_tokens"] += safe_int(row.get("input"))
         acc["output_tokens"] += safe_int(row.get("output"))
         acc["cache_read_tokens"] += safe_int(row.get("cache_read"))
@@ -472,6 +469,8 @@ def aggregate_rows(
         acc["quota_total"] += quota
         if row.get("estimated"):
             acc["estimated_tokens"] += tokens
+            if row.get("unpriced"):
+                acc["unpriced_tokens"] += tokens
 
     daily, totals = _series(targets["oneapi"], "oneapi")
     claude_daily, claude_totals = _series(targets["claude"], "claude")
@@ -536,7 +535,7 @@ def aggregate_rows(
     }
 
 
-# Rows of the second One API key, metered by OpenCode on each Mac.
+# External-account calls metered by OpenCode on each Mac.
 KEY2_SOURCE = "opencode-key2"
 
 
@@ -567,20 +566,40 @@ def key2_rates(account_rows: list[dict[str, Any]]) -> dict[str, float]:
     return rates
 
 
+def model_words(name: str) -> tuple[str, ...]:
+    """Match formatting variants without losing versions or suffixes."""
+    text = unicodedata.normalize("NFKC", name).casefold()
+    return tuple(text.replace("-", " ").replace("_", " ").split())
+
+
 def price_key2_rows(
     account_rows: list[dict[str, Any]],
     key2_points: dict[str, dict[str, dict[str, int]]],
 ) -> tuple[list[dict[str, Any]], list[str]]:
-    """Turn second-key day x model totals into estimated account rows."""
+    """Resolve OpenCode names against this window's observed gateway models.
+
+    Use the same identity for pricing and grouping. Exact IDs win. Never
+    choose a rate by family or guess between multiple gateway spellings.
+    """
     rates = key2_rates(account_rows)
+    candidates: dict[tuple[str, ...], set[str]] = defaultdict(set)
+    for raw in account_rows:
+        name = canonical_model_name(raw.get("model_name"))
+        if name:
+            candidates[model_words(name)].add(name)
     rows: list[dict[str, Any]] = []
     unpriced: set[str] = set()
     for date_key in sorted(key2_points):
         for model in sorted(key2_points[date_key]):
             counts = key2_points[date_key][model]
+            name = canonical_model_name(model)
+            matches = candidates.get(model_words(name), set())
+            if len(matches) == 1:
+                name = next(iter(matches))
             row: dict[str, Any] = {
                 "date": date_key,
-                "model_name": model,
+                "model_name": name,
+                "raw_model": model,
                 "source": KEY2_SOURCE,
                 "requests": safe_int(counts.get("requests")),
                 "input": safe_int(counts.get("input")),
@@ -589,9 +608,10 @@ def price_key2_rows(
                 "cache_write": safe_int(counts.get("cache_write")),
                 "estimated": True,
             }
-            rate = rates.get(canonical_model_name(model))
+            rate = rates.get(name)
             if rate is None:
                 unpriced.add(model)
+                row["unpriced"] = True
             row["quota"] = round(row_tokens(row) * rate) if rate is not None else 0
             rows.append(row)
     return rows, sorted(unpriced)
@@ -620,162 +640,6 @@ def chrome_use_path() -> str:
         "add chrome-use to PATH, or install it at "
         f"{fallback}"
     )
-
-
-def _auth_cookie_component(cookie: dict[str, Any]) -> str:
-    name = str(cookie.get("name") or "")
-    domain = str(cookie.get("domain") or "").lower().lstrip(".")
-    if name == "session" and domain == "oneapi-comate.baidu-int.com":
-        return "oneapi_session"
-    if (
-        name == "SECURE_ZT_GW_TOKEN"
-        and domain == "oneapi-comate.baidu-int.com"
-    ):
-        return "oneapi_gateway"
-    if name in {"SECURE_UUAP_P_TOKEN", "UUAP_P_TOKEN"} and domain in {
-        "baidu-int.com",
-        "baidu.com",
-    }:
-        return "uuap_primary"
-    if name == "UUAP_TRACE_TOKEN" and domain in {
-        "baidu-int.com",
-        "baidu.com",
-    }:
-        return "uuap_trace"
-    if name in {"UUAPTGC", "UUAP-SESS-ID"} and domain == "uuap.baidu.com":
-        return "uuap_session"
-    if name == "USER_BIND_TOKEN" and domain == "uuap.baidu.com":
-        return "uuap_binding"
-    if name == "X-MFA-AUTH" and domain == "baidu-int.com":
-        return "uuap_mfa"
-    if name in {"SECURE_ZT_EXTRA_INFO", "ZT_EXTRA_INFO"} and domain in {
-        "baidu-int.com",
-        "baidu.com",
-    }:
-        return "zt_context"
-    return ""
-
-
-def _scoped_state_payload(payload: dict[str, Any]) -> dict[str, Any]:
-    cookies = payload.get("cookies")
-    origins = payload.get("origins")
-    if not isinstance(cookies, list) or not isinstance(origins, list):
-        raise OneApiRefreshFailed(
-            "saved browser state is missing cookies or origins"
-        )
-    scoped = {
-        "cookies": [
-            cookie
-            for cookie in cookies
-            if isinstance(cookie, dict) and _auth_cookie_component(cookie)
-        ],
-        "origins": [
-            origin
-            for origin in origins
-            if isinstance(origin, dict) and origin.get("origin") == ONEAPI_BASE
-        ],
-    }
-    if not any(
-        _auth_cookie_component(cookie) in {"oneapi_session", "oneapi_gateway"}
-        and isinstance(cookie.get("value"), str)
-        and bool(cookie.get("value"))
-        for cookie in scoped["cookies"]
-    ):
-        raise OneApiRefreshFailed(
-            "saved browser state is missing One API authentication cookies"
-        )
-    return scoped
-
-
-def auth_expiry_metadata(
-    state_payload: dict[str, Any],
-    *,
-    now: dt.datetime | None = None,
-    warning_hours: int = AUTH_EXPIRY_WARNING_HOURS,
-) -> dict[str, Any]:
-    observed_at = now or dt.datetime.now(tz=dt.timezone.utc)
-    if observed_at.tzinfo is None:
-        observed_at = observed_at.replace(tzinfo=dt.timezone.utc)
-    observed_at = observed_at.astimezone(dt.timezone.utc)
-    threshold = observed_at + dt.timedelta(hours=warning_hours)
-    expiries: dict[str, float] = {}
-    cookies = state_payload.get("cookies")
-    if not isinstance(cookies, list):
-        cookies = []
-    for cookie in cookies:
-        if not isinstance(cookie, dict):
-            continue
-        component = _auth_cookie_component(cookie)
-        if not component:
-            continue
-        raw_expiry = cookie.get("expires")
-        if isinstance(raw_expiry, bool) or not isinstance(raw_expiry, (int, float)):
-            continue
-        expiry = float(raw_expiry)
-        if expiry <= 0:
-            continue
-        current = expiries.get(component)
-        if current is None or expiry < current:
-            expiries[component] = expiry
-
-    expiring_components = sorted(
-        component
-        for component, expiry in expiries.items()
-        if dt.datetime.fromtimestamp(expiry, tz=dt.timezone.utc) <= threshold
-    )
-    earliest = ""
-    if expiries:
-        earliest = (
-            dt.datetime.fromtimestamp(min(expiries.values()), tz=dt.timezone.utc)
-            .isoformat(timespec="seconds")
-            .replace("+00:00", "Z")
-        )
-    warning = "oneapi_auth_expiring" if expiring_components else ""
-    return {
-        "warning": warning,
-        "warning_before_hours": warning_hours,
-        "earliest_expiry_at": earliest,
-        "expiring_components": expiring_components,
-    }
-
-
-def _read_scoped_state(path: Path) -> dict[str, Any]:
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        raise OneApiRefreshFailed(
-            "saved browser state failed structural validation"
-        ) from exc
-    if not isinstance(payload, dict):
-        raise OneApiRefreshFailed("saved browser state is not an object")
-    return _scoped_state_payload(payload)
-
-
-def _write_private_json(path: Path, payload: dict[str, Any]) -> None:
-    with path.open("w", encoding="utf-8") as handle:
-        json.dump(payload, handle, ensure_ascii=False, separators=(",", ":"))
-        handle.write("\n")
-        handle.flush()
-        os.fsync(handle.fileno())
-    os.chmod(path, 0o600)
-
-
-def _scoped_launch_state(state_path: str) -> Path:
-    source = Path(state_path).expanduser()
-    scoped = _read_scoped_state(source)
-    fd, temporary_name = tempfile.mkstemp(
-        prefix=f".{source.name}.launch.",
-        suffix=".json",
-        dir=str(source.parent),
-    )
-    os.close(fd)
-    temporary = Path(temporary_name)
-    try:
-        _write_private_json(temporary, scoped)
-        return temporary
-    except Exception:
-        temporary.unlink(missing_ok=True)
-        raise
 
 
 def _chrome_failure_type(stderr: str) -> type[OneApiCollectorError]:
@@ -885,8 +749,7 @@ def _raise_browser_error(error_code: str, message: str) -> None:
 AUTH_CHECK_JS = r"""
 (async () => {
   const BASE = '%(base)s';
-  const expectedHost = new URL(BASE).hostname;
-  if (window.location.hostname !== expectedHost) {
+  if (window.location.origin !== BASE) {
     return JSON.stringify({
       _authenticated: false,
       _error_code: 'oneapi_reauth_required',
@@ -894,9 +757,9 @@ AUTH_CHECK_JS = r"""
   }
   try {
     const response = await fetch(BASE + '/api/user/self', {
-      credentials: 'include',
+      credentials: 'same-origin', mode: 'same-origin', redirect: 'manual', cache: 'no-store',
     });
-    if (response.status === 401 || response.status === 403) {
+    if (response.type === 'opaqueredirect' || response.status === 401 || response.status === 403) {
       return JSON.stringify({
         _authenticated: false,
         _error_code: 'oneapi_reauth_required',
@@ -929,7 +792,11 @@ AUTH_CHECK_JS = r"""
         _error_code: 'oneapi_reauth_required',
       });
     }
-    return JSON.stringify({_authenticated: true, _error_code: ''});
+    const account = payload.data;
+    if (!account || !account.id || typeof account.username !== 'string' || !account.username.trim()) {
+      return JSON.stringify({_authenticated: false, _error_code: 'oneapi_refresh_failed'});
+    }
+    return JSON.stringify({_authenticated: true, id: account.id, username: account.username});
   } catch (_error) {
     return JSON.stringify({
       _authenticated: false,
@@ -940,7 +807,7 @@ AUTH_CHECK_JS = r"""
 """
 
 
-def _check_authentication(cu: str, session_name: str) -> None:
+def _check_authentication(cu: str, session_name: str) -> tuple[str, str]:
     result = _evaluate_browser_object(
         cu,
         session_name,
@@ -949,66 +816,37 @@ def _check_authentication(cu: str, session_name: str) -> None:
         timeout_ms=30_000,
         process_timeout=45,
     )
-    if result.get("_authenticated") is True:
-        return
-    _raise_browser_error(
-        str(result.get("_error_code") or OneApiRefreshFailed.error_code),
-        "One API authentication check failed",
-    )
-
-
-def save_session_state_atomic(
-    cu: str,
-    session_name: str,
-    state_path: str,
-    *,
-    now: dt.datetime | None = None,
-) -> dict[str, Any]:
-    destination = Path(state_path).expanduser()
-    destination.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
-    fd, temporary_name = tempfile.mkstemp(
-        prefix=f".{destination.name}.",
-        suffix=".tmp",
-        dir=str(destination.parent),
-    )
-    temporary = Path(temporary_name)
-    os.fchmod(fd, 0o600)
-    os.close(fd)
-    try:
-        _run_chrome_command(
-            cu,
-            session_name,
-            ["state", "save", str(temporary)],
-            phase="state save",
-            timeout=60,
+    if result.get("_authenticated") is not True:
+        _raise_browser_error(
+            str(result.get("_error_code") or OneApiRefreshFailed.error_code),
+            "One API authentication check failed",
         )
-        os.chmod(temporary, 0o600)
-        saved_payload = _read_scoped_state(temporary)
-        _write_private_json(temporary, saved_payload)
-        saved_payload = _read_scoped_state(temporary)
-        os.replace(temporary, destination)
-        os.chmod(destination, 0o600)
-        return {
-            "state_refreshed": True,
-            **auth_expiry_metadata(saved_payload, now=now),
-        }
-    finally:
-        try:
-            temporary.unlink(missing_ok=True)
-        except OSError:
-            pass
+    # Only compare identities locally. Never persist them in the status or snapshot.
+    user_id = str(result.get("id") or "").strip()
+    username = str(result.get("username") or "").strip()
+    if not user_id or not username:
+        raise OneApiRefreshFailed("One API account identity is unavailable")
+    expected = os.environ.get("ONEAPI_EXPECTED_USERNAME", "").strip()
+    if expected and username != expected:
+        raise OneApiAccountMismatch("Unexpected One API account in Chrome")
+    return user_id, username
 
 
 FETCH_STATS_JS = r"""
 (async () => {
+  if (window.location.origin !== '%(base)s') {
+    return JSON.stringify({_error_code: 'oneapi_reauth_required'});
+  }
   const URL_PATH = '%(base)s/api/mine/usage_statistics?start_time=%(start)s&end_time=%(end)s';
   const MAX_ATTEMPTS = 3;
   const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   let lastError = '';
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     try {
-      const response = await fetch(URL_PATH, {credentials: 'include'});
-      if (response.status === 401 || response.status === 403) {
+      const response = await fetch(URL_PATH, {
+        credentials: 'same-origin', mode: 'same-origin', redirect: 'manual', cache: 'no-store',
+      });
+      if (response.type === 'opaqueredirect' || response.status === 401 || response.status === 403) {
         return JSON.stringify({_error_code: 'oneapi_reauth_required'});
       }
       if (response.status === 429 || response.status >= 500) {
@@ -1043,7 +881,6 @@ FETCH_STATS_JS = r"""
 
 def collect_oneapi(
     timezone: str = DEFAULT_TZ,
-    state_path: str = DEFAULT_STATE_PATH,
     since: str = "",
     until: str = "",
     days: int = DEFAULT_DAYS,
@@ -1065,37 +902,26 @@ def collect_oneapi(
     if start_date > end_date:
         raise ValueError("since must not be after until")
 
-    resolved_state_path = str(Path(state_path).expanduser())
-    if not Path(resolved_state_path).exists():
-        raise OneApiStateUnavailable("One API browser state is unavailable")
     try:
         cu = chrome_use_path()
     except RuntimeError as exc:
         raise OneApiBrowserUnavailable(
             "chrome-use executable is unavailable"
         ) from exc
-    launch_state_path = _scoped_launch_state(resolved_state_path)
-    session_name = f"oneapi-usage-{os.getpid()}"
-    opened = False
+    # A unique tab group in the signed-in browser shares normal SSO renewals.
+    # Never save browser cookies or adopt an existing tab.
+    session_name = f"oneapi-usage-{secrets.token_hex(8)}"
     silent_sso_attempted = False
-    session_health: dict[str, Any] = {}
     try:
         _run_chrome_command(
             cu,
             session_name,
-            [
-                "--launch",
-                "--state",
-                str(launch_state_path),
-                "open",
-                ONEAPI_BASE + "/api/user/self",
-            ],
+            ["open", ONEAPI_BASE + "/mine"],
             phase="open",
             timeout=60,
         )
-        opened = True
         try:
-            _check_authentication(cu, session_name)
+            identity = _check_authentication(cu, session_name)
         except OneApiReauthRequired:
             silent_sso_attempted = True
             _run_chrome_command(
@@ -1105,27 +931,16 @@ def collect_oneapi(
                 phase="silent SSO",
                 timeout=90,
             )
-            time.sleep(2)
-            _run_chrome_command(
-                cu,
-                session_name,
-                ["open", ONEAPI_BASE + "/api/user/self"],
-                phase="silent SSO verification",
-                timeout=60,
-            )
-            try:
-                _check_authentication(cu, session_name)
-            except OneApiReauthRequired as exc:
-                exc.metadata["silent_sso_attempted"] = True
-                raise
-
-        session_health = save_session_state_atomic(
-            cu,
-            session_name,
-            resolved_state_path,
-            now=now,
-        )
-        session_health["silent_sso_attempted"] = silent_sso_attempted
+            # Let the console's ordinary SSO redirects finish. Do not interact
+            # with a sign-in form or retry a network/identity failure.
+            for attempt in range(5):
+                try:
+                    identity = _check_authentication(cu, session_name)
+                    break
+                except OneApiReauthRequired:
+                    if attempt == 4:
+                        raise
+                    time.sleep(1)
 
         rows: list[dict[str, Any]] = []
         for chunk_start, chunk_end in stats_windows(start_date, end_date):
@@ -1159,33 +974,16 @@ def collect_oneapi(
                     window_end=chunk_end.isoformat(),
                 )
             )
+        if _check_authentication(cu, session_name) != identity:
+            raise OneApiAccountMismatch("One API account changed during collection")
     except OneApiCollectorError as exc:
         exc.metadata.setdefault("silent_sso_attempted", silent_sso_attempted)
-        if session_health:
-            exc.metadata.setdefault(
-                "state_refreshed",
-                bool(session_health.get("state_refreshed")),
-            )
-            if session_health.get("warning"):
-                exc.metadata.setdefault("warning", session_health["warning"])
         raise
     finally:
-        launch_state_path.unlink(missing_ok=True)
-        if opened:
-            try:
-                subprocess.run(
-                    [cu, "--session", session_name, "close"],
-                    text=True,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                    timeout=30,
-                    check=False,
-                )
-            except (OSError, subprocess.TimeoutExpired):
-                print(
-                    "warning: chrome-use close did not complete",
-                    file=sys.stderr,
-                )
+        try:
+            _run_chrome_command(cu, session_name, ["done"], phase="cleanup", timeout=30)
+        except OneApiCollectorError:
+            print("warning: chrome-use done did not complete", file=sys.stderr)
 
     result = aggregate_rows(
         rows,
@@ -1193,10 +991,10 @@ def collect_oneapi(
         window_start=start_date.isoformat(),
         window_end=end_date.isoformat(),
     )
-    # Raw account rows let the merge add the second key's local rows and price
+    # Raw account rows let the merge add the other keys' local rows and price
     # them with this account's own per-model rates. They are not published.
     result["rows"] = rows
-    result["session_health"] = session_health
+    result["session_health"] = {"silent_sso_attempted": silent_sso_attempted}
     return result
 
 
@@ -1225,18 +1023,6 @@ def _atomic_write_json(path: str, payload: dict[str, Any]) -> None:
             pass
 
 
-def _notification_metadata(
-    code: str,
-    *,
-    today: str,
-    required: bool,
-) -> dict[str, Any]:
-    return {
-        "required": required,
-        "dedupe_key": f"{code}:{today}" if required and code else "",
-    }
-
-
 def successful_status_metadata(
     result: dict[str, Any],
     *,
@@ -1248,33 +1034,13 @@ def successful_status_metadata(
         if isinstance(result.get("session_health"), dict)
         else {}
     )
-    warning = str(health.get("warning") or "")
     return {
         "version": STATUS_VERSION,
         "observed_at": observed.isoformat(timespec="seconds"),
-        "status": "warning" if warning else "fresh",
+        "status": "fresh",
         "error_code": "",
-        "session": {
-            "state_refreshed": bool(health.get("state_refreshed")),
-            "silent_sso_attempted": bool(health.get("silent_sso_attempted")),
-            "warning": warning,
-            "warning_before_hours": safe_int(
-                health.get("warning_before_hours")
-            ),
-            "earliest_expiry_at": str(
-                health.get("earliest_expiry_at") or ""
-            ),
-            "expiring_components": list(
-                health.get("expiring_components")
-                if isinstance(health.get("expiring_components"), list)
-                else []
-            ),
-        },
-        "notification": _notification_metadata(
-            warning,
-            today=observed.date().isoformat(),
-            required=bool(warning),
-        ),
+        "session": {"silent_sso_attempted": bool(health.get("silent_sso_attempted"))},
+        "notification": {"required": False, "dedupe_key": ""},
     }
 
 
@@ -1284,28 +1050,19 @@ def failed_status_metadata(
     timezone: str,
 ) -> dict[str, Any]:
     observed = dt.datetime.now(tz=resolve_tz(timezone))
-    requires_reauth = error.error_code in {
-        OneApiReauthRequired.error_code,
-        OneApiStateUnavailable.error_code,
-    }
-    warning = str(error.metadata.get("warning") or "")
+    requires_reauth = isinstance(error, (OneApiReauthRequired, OneApiAccountMismatch))
     return {
         "version": STATUS_VERSION,
         "observed_at": observed.isoformat(timespec="seconds"),
         "status": "reauth_required" if requires_reauth else "failed",
         "error_code": error.error_code,
         "session": {
-            "state_refreshed": bool(error.metadata.get("state_refreshed")),
-            "silent_sso_attempted": bool(
-                error.metadata.get("silent_sso_attempted")
-            ),
-            "warning": warning,
+            "silent_sso_attempted": bool(error.metadata.get("silent_sso_attempted")),
         },
-        "notification": _notification_metadata(
-            error.error_code,
-            today=observed.date().isoformat(),
-            required=True,
-        ),
+        "notification": {
+            "required": True,
+            "dedupe_key": f"{error.error_code}:{observed.date().isoformat()}",
+        },
     }
 
 
@@ -1324,7 +1081,6 @@ def _write_status_best_effort(path: str, payload: dict[str, Any]) -> None:
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--timezone", default=DEFAULT_TZ)
-    p.add_argument("--state-path", default=DEFAULT_STATE_PATH)
     p.add_argument("--since", default="")
     p.add_argument("--until", default="")
     p.add_argument(
@@ -1343,7 +1099,7 @@ if __name__ == "__main__":
     )
     a = p.parse_args()
     try:
-        r = collect_oneapi(a.timezone, a.state_path, a.since, a.until, days=a.days)
+        r = collect_oneapi(a.timezone, since=a.since, until=a.until, days=a.days)
         _write_status_best_effort(
             a.status_out,
             successful_status_metadata(r, timezone=a.timezone),

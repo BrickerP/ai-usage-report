@@ -205,7 +205,7 @@
             {#each hoveredDay.breakdown as item (item.id)}
               <span class="tooltip-row"><span>{item.label}</span><b>{fmtExactTokens(item.tokens)}</b></span>
             {/each}
-            <span class="tooltip-total">{hoveredDay.cursorUnavailable ? 'Subtotal · ' : ''}{fmtExactTokens(hoveredDay.tokens)} tokens · {fmtExactUsd(hoveredDay.cost)}</span>
+            <span class="tooltip-total">{hoveredDay.cursorUnavailable || hoveredDay.oneapiUnavailable ? 'Subtotal · ' : ''}{fmtExactTokens(hoveredDay.tokens)} tokens · {fmtExactUsd(hoveredDay.cost)}</span>
           {/if}
         </div>
       {/if}
