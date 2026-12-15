@@ -12,6 +12,7 @@
     type ReportPreset,
     type ReportView,
   } from './lib/report'
+  import type { ScopeId } from './lib/families'
   import { loadUsage, type ToolId, type UsagePayload } from './lib/usage'
 
   const initialSearch = typeof window === 'undefined' ? '' : window.location.search
@@ -178,7 +179,7 @@
     customPanelOpen = false
   }
 
-  function selectTool(tool: ToolId | null) {
+  function selectTool(tool: ScopeId | null) {
     const current = report?.view ?? view
     view = { ...current, tool, model: null, day: null }
     modelIndexOpen = false
@@ -368,9 +369,9 @@
         <div class="paired-stats">
           <div>
             <strong data-testid="hero-cost" data-value={report.scope.cost ?? ''}>{usd(report.scope.cost)}</strong>
-            <span>Estimated cost</span>
+            <span>{report.scope.unpriced ? 'Known cost only' : 'Estimated cost'}</span>
             <span class="raw-value" data-testid="scope-cost" data-value={report.scope.cost ?? ''}>
-              {report.scope.cost === null ? 'No recorded cost' : `${usd(report.scope.cost, true)} exact`}
+              {report.scope.cost === null ? 'No recorded cost' : report.scope.unpriced ? 'Some usage is unpriced' : `${usd(report.scope.cost, true)} exact`}
             </span>
           </div>
           <div>
@@ -439,8 +440,19 @@
     </section>
 
     <section class="instrument-register" aria-labelledby="instrument-heading">
+      <div class="register-heading">
+        <h2 id="instrument-heading" class="section-label">Tools &amp; model families</h2>
+        <button
+          type="button"
+          class="line-button gateway-subtotal"
+          data-tool="oneapi"
+          aria-pressed={report.scope.tool === 'oneapi'}
+          onclick={() => selectTool('oneapi')}
+        >
+          One API subtotal · {compact(report.oneapi.tokens)} · excludes Codex and Claude
+        </button>
+      </div>
       <div class="tool-strip">
-        <h2 id="instrument-heading">Instrument register</h2>
         <button
           type="button"
           class="tool-choice"
@@ -450,22 +462,26 @@
           <strong>All tools</strong>
           <span>{compact(allToolsTokens)}</span>
         </button>
-        {#each report.tools as tool}
+        {#each report.tools as tool (tool.id)}
           <button
             type="button"
             class="tool-choice"
             data-tool={tool.id}
+            data-family={tool.source === 'oneapi' ? tool.id.slice('family:'.length) : undefined}
             aria-pressed={report.scope.tool === tool.id}
             onclick={() => selectTool(tool.id)}
           >
             <strong>{tool.label}</strong>
             <span>{compact(tool.tokens)} · {usd(tool.cost)}</span>
-            {#if sourceStatus(tool.id)?.status !== 'fresh'}
-              <small>{sourceStatus(tool.id)?.status}</small>
+            {#if tool.source !== 'oneapi' && sourceStatus(tool.source)?.status !== 'fresh'}
+              <small>{sourceStatus(tool.source)?.status}</small>
             {/if}
           </button>
         {/each}
       </div>
+      {#if sourceStatus('oneapi')?.status && sourceStatus('oneapi')?.status !== 'fresh'}
+        <p class="gateway-notice">{sourceStatus('oneapi')?.message}</p>
+      {/if}
     </section>
 
     {#if report.models}
@@ -518,7 +534,7 @@
                 onkeydown={handleModelIndexKeydown}
               >
                 <span class="model-name">{model.name}{model.selected ? ' · Selected' : ''}</span>
-                <span>{exact(model.tokens)} · {usd(model.cost, true)}</span>
+                <span>{exact(model.tokens)} · {usd(model.cost, true)}{model.unpriced ? ' · incomplete pricing' : ''}</span>
                 <span class="model-share">{percentage(model.share)}</span>
               </button>
             {/each}
@@ -672,7 +688,7 @@
               {/each}
             </ul>
           </div>
-          <div><h3>Coverage</h3><p>{report.scope.tool ? report.tools.find((tool) => tool.id === report.scope.tool)?.coverage : 'Four mutually exclusive tool series. Missing publication dates remain unavailable rather than zero.'}</p></div>
+          <div><h3>Coverage</h3><p>{report.scope.tool ? (report.tools.find((tool) => tool.id === report.scope.tool) ?? report.oneapi).coverage : 'Each token counts once. One API families make up the gateway subtotal. Missing publication dates remain unavailable.'}</p></div>
           <div><h3>Token methodology</h3><p>{report.notes.tokenBreakdown}</p></div>
           <div><h3>Cost methodology</h3><p>{report.notes.cost}</p></div>
           <div><h3>Machines & timezone</h3><p>{payload.timezone ?? '—'} · {(payload.machines ?? []).join(', ') || '—'}</p></div>

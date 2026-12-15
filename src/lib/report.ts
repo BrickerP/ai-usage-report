@@ -1,3 +1,4 @@
+import { familyRow, gatewayFamilies, type Family, type ScopeId } from './families.ts'
 import {
   buildReportViewSearch as buildLegacyReportViewSearch,
   parseReportView as parseLegacyReportView,
@@ -32,7 +33,7 @@ export type ReportView = {
   from: string | null
   to: string | null
   anchor: string | null
-  tool: ToolId | null
+  tool: ScopeId | null
   model: string | null
   day: string | null
 }
@@ -55,7 +56,7 @@ export type TokenPart = {
 
 export type TokenPartReport = {
   scope: 'all' | 'tool'
-  tool: ToolId | null
+  tool: ScopeId | null
   range: TokenPart[]
   date: TokenPart[] | null
   note: string
@@ -78,6 +79,8 @@ export type ReportDay = {
   date: string
   published: boolean
   cursorUnavailable?: boolean
+  claudeUnavailable?: boolean
+  oneapiUnavailable?: boolean
   tokens: number | null
   cost: number | null
   values: Array<number | null>
@@ -86,7 +89,12 @@ export type ReportDay = {
 }
 
 export function dayStateLabel(day: ReportDay): string {
-  if (day.cursorUnavailable) return day.tokens === null ? 'Cursor unavailable' : 'Partial · Cursor unavailable'
+  const missing = [
+    day.cursorUnavailable && 'Cursor',
+    day.claudeUnavailable && 'Claude Code',
+    day.oneapiUnavailable && 'One API',
+  ].filter(Boolean)
+  if (missing.length) return `${day.tokens === null ? '' : 'Partial · '}${missing.join(' and ')} unavailable`
   if (day.tokens === null) return 'Unavailable'
   return day.tokens === 0 ? 'Published zero' : 'Recorded'
 }
@@ -104,7 +112,7 @@ export type ReportRange = {
 export type ReportScope = {
   kind: 'all' | 'tool' | 'model'
   label: string
-  tool: ToolId | null
+  tool: ScopeId | null
   model: string | null
   tokens: number | null
   cost: number | null
@@ -112,21 +120,20 @@ export type ReportScope = {
   cacheShare: number | null
   availableDays: number
   cursorUnavailableDays: number
+  unpriced: boolean
   activeDays: number
 }
 
 export type ToolReport = {
-  id: ToolId
+  id: ScopeId
+  source: ToolId
   label: string
-  color: string
   coverage: string
   tokens: number | null
   cost: number | null
   /** Ratio from 0 to 1 within the selected range, or null without published rows. */
   share: number | null
   availableDays: number
-  parts: TokenPart[]
-  modelCount: number
 }
 
 export type ModelReportEntry = {
@@ -138,6 +145,7 @@ export type ModelReportEntry = {
   kind: 'model' | 'legacy'
   selectable: boolean
   selected: boolean
+  unpriced: boolean
 }
 
 export type OtherModelReport = {
@@ -206,6 +214,7 @@ export type ReportModel = {
   daily: ReportDay[]
   series: ReportSeries[]
   tools: ToolReport[]
+  oneapi: ToolReport
   models: ModelReport | null
   parts: TokenPartReport
   pattern: EditorialPattern | null
@@ -611,6 +620,21 @@ function individualModels(row: DailyRow, toolId: ToolId): ReportBreakdown[] | nu
     )
 }
 
+function unpricedModels(rows: DailyRow[], toolId: ToolId | null): Set<string> {
+  const names = new Set<string>()
+  for (const tool of TOOLS) {
+    if (toolId && tool.id !== toolId) continue
+    for (const row of rows) {
+      const models = row[tool.modelKey]
+      if (!Array.isArray(models)) continue
+      for (const model of models) {
+        if (model.pricing_provenance === 'unpriced') names.add(model.model)
+      }
+    }
+  }
+  return names
+}
+
 function modelReport(
   allRows: DailyRow[],
   rows: DailyRow[],
@@ -618,6 +642,7 @@ function modelReport(
   selectedModel: string | null,
 ): ModelReport {
   const universe = selectModelSeries(allRows, toolId).fullModels
+  const unpriced = unpricedModels(rows, toolId)
   const rangeSelection = selectModelSeries(rows, toolId, selectedModel)
   const rangeValues = new Map(
     rangeSelection.fullModels.map((model) => [model.model, model]),
@@ -637,6 +662,7 @@ function modelReport(
         kind: legacy ? ('legacy' as const) : ('model' as const),
         selectable: !legacy,
         selected: !legacy && model.model === selectedModel,
+        unpriced: unpriced.has(model.model),
       }
     })
     .sort((left, right) => (right.tokens ?? 0) - (left.tokens ?? 0) || left.name.localeCompare(right.name))
@@ -691,13 +717,24 @@ function reportSeries(
   toolId: ToolId | null,
   selectedModel: string | null,
   models: ModelReport | null,
+  tools: ToolReport[],
 ): ReportSeries[] {
   if (!toolId) {
-    return TOOLS.map((tool, index) => ({
+    const ranked = [...tools].sort((a, b) => (b.tokens ?? 0) - (a.tokens ?? 0))
+    const visible = ranked.length > SERIES_COLORS.length ? ranked.slice(0, 4) : tools
+    const series = visible.map((tool, index) => ({
       id: `tool:${tool.id}`,
       label: tool.label,
       color: SERIES_COLORS[index],
     }))
+    if (visible.length < tools.length) {
+      series.push({
+        id: 'remaining',
+        label: `Remaining · ${tools.length - visible.length}`,
+        color: UNCLASSIFIED_COLOR,
+      })
+    }
+    return series
   }
   const tool = TOOLS.find((candidate) => candidate.id === toolId)
   if (!tool) return []
@@ -726,11 +763,23 @@ function reportSeries(
   return result
 }
 
-function cursorDayUnavailable(row: DailyRow, source: SourceStatus | undefined): boolean {
-  // Historical reports may predate source status. Retained events also provide
-  // evidence of usage even if a later refresh couldn't cover their date.
-  if (!source || num(row, 'cursor_tokens') > 0 || num(row, 'cursor_cost') !== 0) return false
-  return !source.window_end || dateOrdinal(source.window_end) === null || row.date > source.window_end
+type MissingDates = Record<ToolId, Set<string>>
+
+function missingDates(rows: DailyRow[], status: UsagePayload['source_status']): MissingDates {
+  const missing: MissingDates = { codex: new Set(), cursor: new Set(), claude: new Set(), oneapi: new Set() }
+  // Codex also has independent local coverage. For account-only sources, preserve
+  // observed usage even when the latest refresh no longer covers that date.
+  for (const id of ['cursor', 'claude', 'oneapi'] as const) {
+    const source = status?.[id]
+    if (!source) continue
+    const end = source.window_end && dateOrdinal(source.window_end) !== null ? source.window_end : null
+    if (!end && source.status === 'fresh') continue
+    for (const row of rows) {
+      if (end && row.date <= end) continue
+      if (!row[`${id}_tokens`] && !row[`${id}_cost`]) missing[id].add(row.date)
+    }
+  }
+  return missing
 }
 
 function denseDaily(
@@ -739,19 +788,26 @@ function denseDaily(
   selectedModel: string | null,
   models: ModelReport | null,
   series: ReportSeries[],
-  cursorUnavailableDates: ReadonlySet<string>,
+  missing: MissingDates,
+  tools: ToolReport[],
+  families: Map<ScopeId, Family>,
 ): ReportDay[] {
   const rowsByDate = new Map(period.rows.map((row) => [row.date, row]))
   const tool = toolId ? TOOLS.find((candidate) => candidate.id === toolId) : undefined
   const groups = models?.groups ?? []
+  const plotted = new Set(series.map((item) => item.id))
   return datesBetween(period.range.start, period.range.end).map((date) => {
     const row = rowsByDate.get(date)
-    const cursorUnavailable = cursorUnavailableDates.has(date)
-    if (!row || (toolId === 'cursor' && cursorUnavailable)) {
+    const cursorUnavailable = missing.cursor.has(date) && (!toolId || toolId === 'cursor')
+    const claudeUnavailable = missing.claude.has(date) && (!toolId || toolId === 'claude')
+    const oneapiUnavailable = missing.oneapi.has(date) && (!toolId || toolId === 'oneapi')
+    if (!row || (toolId && missing[toolId].has(date))) {
       return {
         date,
         published: Boolean(row),
         cursorUnavailable,
+        claudeUnavailable,
+        oneapiUnavailable,
         tokens: null,
         cost: null,
         values: series.map(() => null),
@@ -766,22 +822,31 @@ function denseDaily(
     }
 
     if (!toolId || !tool) {
-      const breakdown = TOOLS.map((item) => {
-        const unavailable = item.id === 'cursor' && cursorUnavailable
+      const breakdown = tools.map((item) => {
+        const unavailable = missing[item.source].has(date)
+        const point = families.get(item.id)?.days.get(date)
+        const tokens = item.source === 'oneapi' ? point?.tokens ?? 0 : row[`${item.source}_tokens`]
+        const cost = item.source === 'oneapi' ? point?.cost ?? 0 : row[`${item.source}_cost`]
         return {
           id: `tool:${item.id}`,
           label: item.label,
-          tokens: unavailable ? null : num(row, item.tokenKey),
-          cost: unavailable ? null : num(row, item.costKey),
+          tokens: unavailable ? null : tokens,
+          cost: unavailable ? null : cost,
         }
+      })
+      const values = series.map((item) => {
+        if (item.id !== 'remaining') return breakdown.find((entry) => entry.id === item.id)?.tokens ?? null
+        return breakdown.reduce((sum, entry) => plotted.has(entry.id) ? sum : sum + (entry.tokens ?? 0), 0)
       })
       return {
         date,
         published: true,
         cursorUnavailable,
-        tokens: breakdown.reduce((sum, entry) => sum + (entry.tokens ?? 0), 0),
-        cost: breakdown.reduce((sum, entry) => sum + (entry.cost ?? 0), 0),
-        values: breakdown.map((entry) => entry.tokens),
+        claudeUnavailable,
+        oneapiUnavailable,
+        tokens: TOOLS.reduce((sum, source) => sum + num(row, source.tokenKey), 0),
+        cost: TOOLS.reduce((sum, source) => sum + num(row, source.costKey), 0),
+        values,
         breakdown,
         modelCoverage: 'not-applicable',
       }
@@ -880,24 +945,45 @@ function denseDaily(
   })
 }
 
-function reportTools(rows: DailyRow[], cursorRows: DailyRow[]): ToolReport[] {
+function reportTools(
+  rows: DailyRow[],
+  missing: MissingDates,
+  families: Map<ScopeId, Family>,
+): { tools: ToolReport[]; oneapi: ToolReport } {
   const summary = summarizeRange(rows)
-  return summary.byTool.map((tool, index) => {
-    const toolRows = tool.id === 'cursor' ? cursorRows : rows
-    const availableDays = toolRows.length
+  const sources = summary.byTool.map((tool): ToolReport => {
+    const availableDays = rows.length - missing[tool.id].size
     return {
       id: tool.id,
+      source: tool.id,
       label: tool.label,
-      color: SERIES_COLORS[index],
       coverage: tool.coverage,
       tokens: availableDays ? tool.tokens : null,
       cost: availableDays ? tool.cost : null,
       share: !availableDays ? null : summary.tokens > 0 ? tool.tokens / summary.tokens : 0,
       availableDays,
-      parts: tokenParts(toolRows, tool.id),
-      modelCount: selectModelSeries(toolRows, tool.id).modelCount,
     }
   })
+  const oneapi = sources.find((source) => source.id === 'oneapi')!
+  const familyTools = [...families.values()].map((family): ToolReport => {
+    let tokens = 0
+    let cost = 0
+    for (const row of rows) {
+      const point = family.days.get(row.date)
+      tokens += point?.tokens ?? 0
+      cost += point?.cost ?? 0
+    }
+    return {
+      ...oneapi,
+      id: family.id,
+      label: family.label,
+      tokens: oneapi.availableDays ? tokens : null,
+      cost: oneapi.availableDays ? cost : null,
+      share: !oneapi.availableDays ? null : summary.tokens > 0 ? tokens / summary.tokens : 0,
+    }
+  })
+  familyTools.sort((a, b) => (b.tokens ?? 0) - (a.tokens ?? 0) || a.label.localeCompare(b.label))
+  return { tools: [...sources.filter((item) => item !== oneapi), ...familyTools], oneapi }
 }
 
 function selectedModelName(
@@ -941,23 +1027,26 @@ function bookmarksForDays(
 export function buildReport(payload: UsagePayload, requested: ReportView): ReportModel {
   const allRows = normalizedRows(payload)
   const period = resolvePeriod(payload, { ...DEFAULT_REPORT_VIEW, ...requested })
-  const toolId = TOOLS.some((tool) => tool.id === period.view.tool)
-    ? period.view.tool
-    : null
-  const cursorUnavailableDates = new Set(
-    period.rows.filter((row) => cursorDayUnavailable(row, payload.source_status?.cursor))
-      .map((row) => row.date),
-  )
-  const cursorRows = period.rows.filter((row) => !cursorUnavailableDates.has(row.date))
-  const scopeRows = toolId === 'cursor' ? cursorRows : period.rows
-  const model = selectedModelName(allRows, toolId, period.view.model)
-  const models = toolId ? modelReport(allRows, scopeRows, toolId, model) : null
-  const series = reportSeries(scopeRows, toolId, model, models)
-  const daily = denseDaily(period, toolId, model, models, series, cursorUnavailableDates)
-  const summary = summarizeRange(period.rows)
-  const selectedTool = toolId
-    ? summary.byTool.find((tool) => tool.id === toolId)
-    : undefined
+  const families = gatewayFamilies(allRows)
+  const family = period.view.tool ? families.get(period.view.tool) : undefined
+  const toolId = family ? 'oneapi' : TOOLS.find((tool) => tool.id === period.view.tool)?.id ?? null
+  const scopeId = family?.id ?? toolId
+  const missing = missingDates(period.rows, payload.source_status)
+  const { tools, oneapi } = reportTools(period.rows, missing, families)
+  const sourceRows = family ? allRows.map((row) => familyRow(row, family)) : allRows
+  const { start, end } = period.range
+  const scopedPeriod = family && start && end
+    ? { ...period, rows: sourceRows.filter((row) => row.date >= start && row.date <= end) }
+    : period
+  const scopeRows = toolId && missing[toolId].size
+    ? scopedPeriod.rows.filter((row) => !missing[toolId].has(row.date))
+    : scopedPeriod.rows
+  const model = selectedModelName(sourceRows, toolId, period.view.model)
+  const models = toolId ? modelReport(sourceRows, scopeRows, toolId, model) : null
+  const series = reportSeries(scopeRows, toolId, model, models, tools)
+  const daily = denseDaily(scopedPeriod, toolId, model, models, series, missing, tools, families)
+  const summary = summarizeRange(scopeRows)
+  const selectedTool = scopeId === 'oneapi' ? oneapi : tools.find((item) => item.id === scopeId)
   const modelTokens = daily.reduce(
     (sum, day) => sum + (day.tokens === null ? 0 : day.tokens),
     0,
@@ -975,11 +1064,11 @@ export function buildReport(payload: UsagePayload, requested: ReportView): Repor
   const cacheDenominator = toolId ? selectedTool?.tokens ?? 0 : summary.tokens
   const scope: ReportScope = {
     kind: model ? 'model' : toolId ? 'tool' : 'all',
-    label:
-      model ??
-      TOOLS.find((tool) => tool.id === toolId)?.label ??
-      'All tools',
-    tool: toolId,
+    label: model ?? selectedTool?.label ?? 'All tools',
+    tool: scopeId,
+    unpriced: models
+      ? models.full.some((entry) => entry.unpriced && (!model || entry.selected))
+      : unpricedModels(scopeRows, null).size > 0,
     model,
     tokens:
       availableDays > 0
@@ -997,7 +1086,7 @@ export function buildReport(payload: UsagePayload, requested: ReportView): Repor
     cacheShare:
       cache !== null && cacheDenominator > 0 ? cache / cacheDenominator : null,
     availableDays,
-    cursorUnavailableDays: !toolId || toolId === 'cursor' ? cursorUnavailableDates.size : 0,
+    cursorUnavailableDays: !toolId || toolId === 'cursor' ? missing.cursor.size : 0,
     activeDays,
   }
   const pattern = daily.length
@@ -1019,16 +1108,16 @@ export function buildReport(payload: UsagePayload, requested: ReportView): Repor
     : null
   const parts: TokenPartReport = {
     scope: partTool ? 'tool' : 'all',
-    tool: partTool,
+    tool: scopeId,
     range: tokenParts(scopeRows, partTool),
     date: dateRow ? tokenParts([dateRow], partTool) : null,
     note: model
-      ? 'Token categories are published at tool level; the selected model publishes tokens and cost only.'
+      ? 'Token categories and cache share cover the selected family or tool.'
       : 'Reasoning is a subset of output and is removed from non-reasoning output.',
   }
   const canonicalView: CanonicalReportView = {
     ...period.view,
-    tool: toolId,
+    tool: scopeId,
     model,
     day: canonicalDay,
   }
@@ -1061,7 +1150,8 @@ export function buildReport(payload: UsagePayload, requested: ReportView): Repor
     scope,
     daily,
     series,
-    tools: reportTools(period.rows, cursorRows),
+    tools,
+    oneapi,
     models,
     parts,
     pattern,

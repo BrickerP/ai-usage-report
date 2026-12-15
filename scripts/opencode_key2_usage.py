@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Usage of the second One API key, metered from local OpenCode records.
+"""Meter OpenCode calls outside the signed-in One API account.
 
-The second key belongs to another One API account, so its gateway logs are not
-visible to this account's login. OpenCode's ``oneapi-key-split`` plugin appends
+Key 1 is covered by the gateway. All other slots belong to external accounts
+and share the fragment's ``oneapi_key2`` series. OpenCode's ``oneapi-key-split`` plugin appends
 one line per One API response to ``requests-YYYY-MM.jsonl`` in its ledger
 directory (time, session, request kind, which key, HTTP status; never the key).
 Joining those lines with the assistant and compaction rows of OpenCode's local
-database gives the exact tokens of every call made with the second key.
+database gives the token counts of the matched calls.
 ``backfill-YYYY-MM.jsonl`` holds the same lines for calls made before the plugin
 kept a ledger; they were derived once by matching local calls against this
 account's own gateway logs (a call without a key-1 log record used key 2).
@@ -84,14 +84,10 @@ def load_aliases(path: Path = ALIASES_PATH) -> dict[str, str]:
     return {str(key): str(value) for key, value in aliases.items()}
 
 
-def gateway_model(model_id: Any, aliases: dict[str, str]) -> tuple[str, bool]:
-    """Map an OpenCode model ID to the name the gateway logs, if known."""
+def gateway_model(model_id: Any, aliases: dict[str, str]) -> str:
+    """Apply verified renames. Formatting and rates need the gateway snapshot."""
     name = str(model_id or "").strip()
-    if name in aliases:
-        return aliases[name], True
-    if name and not any(character.isspace() for character in name):
-        return name.lower(), True
-    return name or "unknown", False
+    return aliases.get(name, name or "unknown")
 
 
 def read_calls(db_path: Path, since_ms: int) -> list[dict[str, Any]]:
@@ -139,8 +135,8 @@ def read_ledger(directory: Path) -> tuple[dict[str, list[dict[str, Any]]], dict[
                     continue
                 if not isinstance(line, dict) or not 200 <= _count(line.get("st")) < 300:
                     continue
-                key = _count(line.get("key"))
-                if key not in (1, 2):
+                key = line.get("key")
+                if type(key) is not int or key < 1:
                     continue
                 item = {"t": _count(line.get("t")), "kind": str(line.get("k") or ""), "key": key}
                 by_session[str(line.get("s") or "")].append(item)
@@ -182,7 +178,7 @@ def collect_key2_daily(
     until: str,
     aliases: dict[str, str] | None = None,
 ) -> dict[str, Any] | None:
-    """Daily second-key usage per gateway model for ``since``..``until``.
+    """Daily external-account usage per gateway model for ``since``..``until``.
 
     Returns ``None`` when this Mac has no OpenCode database.
     """
@@ -222,10 +218,8 @@ def collect_key2_daily(
             if ledger_stats["first_line_at"]
             else ""
         ),
-        "unmapped_models": [],
     }
     by_day: dict[str, dict[str, dict[str, Any]]] = defaultdict(dict)
-    unmapped: set[str] = set()
     for members in groups.values():
         call = members[0]
         stats["fork_copies"] += len(members) - 1
@@ -248,13 +242,12 @@ def collect_key2_daily(
             if ledger_stats["first_line_at"] and call["created"] >= ledger_stats["first_line_at"]:
                 stats["unattributed_after_ledger"] += 1
             continue
-        if line["key"] != 2:
-            stats["key1_calls"] += 1
+        # Resolve retries across all keys before excluding the gateway's own calls.
+        counter = f"key{line['key']}_calls"
+        stats[counter] = stats.get(counter, 0) + 1
+        if line["key"] == 1:
             continue
-        stats["key2_calls"] += 1
-        model, mapped = gateway_model(call["model"], model_aliases)
-        if not mapped:
-            unmapped.add(model)
+        model = gateway_model(call["model"], model_aliases)
         entry = by_day[day].setdefault(
             model,
             {"model": model, "raw_models": [], "requests": 0, **{field: 0 for field in TOKEN_FIELDS}, "tokens": 0},
@@ -265,7 +258,6 @@ def collect_key2_daily(
         for field in TOKEN_FIELDS:
             entry[field] += call[field]
         entry["tokens"] += call_tokens(call)
-    stats["unmapped_models"] = sorted(unmapped)
     daily = []
     for day in sorted(by_day):
         models = sorted(by_day[day].values(), key=lambda entry: (-entry["tokens"], entry["model"]))

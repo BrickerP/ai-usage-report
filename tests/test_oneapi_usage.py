@@ -7,6 +7,7 @@ import json
 import subprocess
 import tempfile
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 from unittest import mock
 
@@ -83,90 +84,13 @@ def browser_completed(payload: dict, *, returncode: int = 0, stderr: str = ""):
     )
 
 
-def auth_completed(*, authenticated: bool, error_code: str = ""):
-    return browser_completed(
-        {
-            "_authenticated": authenticated,
-            "_error_code": error_code,
-        }
-    )
-
-
-def saved_browser_state(*, expiry: float = 2_000_000_000) -> dict:
-    return {
-        "cookies": [
-            {
-                "name": "session",
-                "value": "test-session-value",
-                "domain": "oneapi-comate.baidu-int.com",
-                "path": "/",
-                "expires": expiry,
-                "httpOnly": True,
-                "secure": False,
-            },
-            {
-                "name": "SECURE_ZT_GW_TOKEN",
-                "value": "test-gateway-value",
-                "domain": ".oneapi-comate.baidu-int.com",
-                "path": "/",
-                "expires": expiry + 3600,
-                "httpOnly": True,
-                "secure": True,
-            },
-            {
-                "name": "UUAPTGC",
-                "value": "test-uuap-value",
-                "domain": ".uuap.baidu.com",
-                "path": "/",
-                "expires": expiry + 7200,
-                "httpOnly": True,
-                "secure": True,
-            },
-            {
-                "name": "USER_BIND_TOKEN",
-                "value": "test-binding-value",
-                "domain": ".uuap.baidu.com",
-                "expires": expiry + 7200,
-            },
-            {
-                "name": "UUAP_TRACE_TOKEN",
-                "value": "test-trace-value",
-                "domain": ".baidu-int.com",
-                "expires": expiry + 7200,
-            },
-            {
-                "name": "X-MFA-AUTH",
-                "value": "test-mfa-value",
-                "domain": ".baidu-int.com",
-                "expires": expiry + 7200,
-            },
-            {
-                "name": "SECURE_ZT_EXTRA_INFO",
-                "value": "test-zt-context-value",
-                "domain": ".baidu-int.com",
-                "expires": expiry + 7200,
-            },
-            {
-                "name": "ZT_EXTRA_INFO",
-                "value": "test-zt-context-value-2",
-                "domain": ".baidu.com",
-                "expires": expiry + 7200,
-            },
-            {
-                "name": "session",
-                "value": "unrelated-session",
-                "domain": ".example.com",
-                "expires": expiry + 7200,
-            },
-        ],
-        "origins": [
-            {
-                "origin": "https://oneapi-comate.baidu-int.com",
-                "localStorage": [],
-            },
-            {"origin": "https://example.com", "localStorage": []},
-        ],
-    }
+def auth_completed(*, user_id=10, username="sample-user", error_code=""):
+    return browser_completed({
+        "_authenticated": not error_code,
+        "_error_code": error_code,
+        "id": user_id,
+        "username": username,
+    })
 
 
 class OneApiExclusiveAggregationTests(unittest.TestCase):
@@ -303,7 +227,7 @@ class OneApiExclusiveAggregationTests(unittest.TestCase):
         self.assertAlmostEqual(oneapi_usage.quota_to_cny(212_468), 0.849872)
         self.assertAlmostEqual(oneapi_usage.quota_to_usd(212_468), 0.11898208)
 
-    def test_empty_model_is_not_added_to_exclusive_totals(self):
+    def test_empty_model_is_counted_once_as_unclassified(self):
         result = oneapi_usage.aggregate_rows(
             [row("", prompt=123, quota=456)],
             timezone="Asia/Shanghai",
@@ -311,9 +235,11 @@ class OneApiExclusiveAggregationTests(unittest.TestCase):
             window_end="2026-07-29",
         )
 
-        self.assertEqual(result["totals"]["total_tokens"], 0)
+        self.assertEqual(result["totals"]["total_tokens"], 123)
         self.assertEqual(result["unclassified"]["requests"], 1)
-        self.assertEqual(result["daily_timeline"], [])
+        self.assertEqual(result["included_request_count"], 1)
+        self.assertEqual(result["daily_timeline"][0]["model_breakdowns"][0]["model"], "unclassified")
+        self.assertEqual(result["totals"]["quota"], 456)
 
     def test_daily_cost_is_derived_from_filtered_quota(self):
         result = oneapi_usage.aggregate_rows(
@@ -341,11 +267,11 @@ class OneApiBrowserCollectionTests(unittest.TestCase):
         self.assertEqual(oneapi_usage.DEFAULT_DAYS, 31)
 
         with self.assertRaisesRegex(ValueError, "at least 1"):
-            oneapi_usage.collect_oneapi(state_path="missing.json", days=0)
+            oneapi_usage.collect_oneapi(days=0)
 
     def test_collection_requires_gateway_calendar_days(self):
         with self.assertRaisesRegex(ValueError, "Asia/Shanghai calendar days"):
-            oneapi_usage.collect_oneapi(timezone="UTC", state_path="missing.json")
+            oneapi_usage.collect_oneapi(timezone="UTC")
 
     def test_explicit_chrome_use_precedes_path_and_local_fallback(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -462,70 +388,40 @@ class OneApiBrowserCollectionTests(unittest.TestCase):
                 ):
                     oneapi_usage.chrome_use_path()
 
-    def test_collection_loads_saved_state_in_an_isolated_session(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            state_path = Path(tmp) / "state.json"
-            state_path.write_text(
-                json.dumps(saved_browser_state()), encoding="utf-8"
-            )
-            browser_result = {
-                "_complete": True,
-                "_rows": [
-                    stats_row(
-                        "deepseek-v4-flash",
-                        prompt=100,
-                        quota=250_000,
-                    )
-                ],
-            }
-            completed = [
-                subprocess.CompletedProcess([], 0, stdout="", stderr=""),
-                auth_completed(authenticated=True),
-                browser_completed(browser_result),
-                subprocess.CompletedProcess([], 0, stdout="", stderr=""),
-            ]
+    @contextmanager
+    def browser(self, *responses):
+        ok = subprocess.CompletedProcess([], 0, stdout="", stderr="")
+        with (
+            mock.patch.dict(oneapi_usage.os.environ, {"ONEAPI_EXPECTED_USERNAME": "sample-user"}),
+            mock.patch.object(oneapi_usage, "chrome_use_path", return_value="/usr/bin/true"),
+            mock.patch.object(oneapi_usage.subprocess, "run", side_effect=[ok, *responses, ok]) as run,
+            mock.patch.object(oneapi_usage.time, "sleep"),
+        ):
+            yield run
 
-            with (
-                mock.patch.object(
-                    oneapi_usage.subprocess,
-                    "run",
-                    side_effect=completed,
-                ) as run,
-                mock.patch.object(
-                    oneapi_usage,
-                    "chrome_use_path",
-                    return_value="/usr/bin/true",
-                ),
-                mock.patch.object(
-                    oneapi_usage,
-                    "save_session_state_atomic",
-                    return_value={
-                        "state_refreshed": True,
-                        "warning": "",
-                    },
-                ) as save_state,
-            ):
-                result = oneapi_usage.collect_oneapi(
-                    timezone="Asia/Shanghai",
-                    state_path=str(state_path),
-                    since="2026-07-29",
-                    until="2026-07-29",
-                )
+    def run_collection(self, browser_result: dict, **window):
+        with self.browser(auth_completed(), browser_completed(browser_result), auth_completed()):
+            return oneapi_usage.collect_oneapi(timezone="Asia/Shanghai", **window)
 
-        open_command = run.call_args_list[0].args[0]
-        auth_command = run.call_args_list[1].args[0]
-        eval_command = run.call_args_list[2].args[0]
-        close_command = run.call_args_list[3].args[0]
-        self.assertIn("--launch", open_command)
-        self.assertIn("--state", open_command)
-        launch_state = Path(open_command[open_command.index("--state") + 1])
-        self.assertNotEqual(launch_state, state_path)
-        self.assertFalse(launch_state.exists())
-        self.assertIn("--session", open_command)
-        self.assertIn("--session", auth_command)
-        self.assertIn("--session", eval_command)
-        self.assertIn("--session", close_command)
-        save_state.assert_called_once()
+    def test_collection_uses_a_private_tab_group_in_live_chrome(self):
+        stats = browser_completed({
+            "_complete": True,
+            "_rows": [stats_row("deepseek-v4-flash", prompt=100, quota=250_000)],
+        })
+        with self.browser(auth_completed(), stats, auth_completed()) as run:
+            result = oneapi_usage.collect_oneapi(since="2026-07-29", until="2026-07-29")
+
+        commands = [call.args[0] for call in run.call_args_list]
+        self.assertEqual([cmd[3] for cmd in commands], ["open", "eval", "eval", "eval", "done"])
+        self.assertEqual(commands[0][-1], oneapi_usage.ONEAPI_BASE + "/mine")
+        for command in commands:
+            self.assertEqual(command[1], "--session")
+            self.assertEqual(command[2], commands[0][2])
+            self.assertNotIn("--launch", command)
+            self.assertNotIn("--state", command)
+        for call in run.call_args_list[1:4]:
+            self.assertIn("window.location.origin", call.kwargs["input"])
+            self.assertIn("mode: 'same-origin'", call.kwargs["input"])
         self.assertIn(
             "/api/mine/usage_statistics?start_time=2026-07-29&end_time=2026-07-29",
             run.call_args_list[2].kwargs["input"],
@@ -534,87 +430,19 @@ class OneApiBrowserCollectionTests(unittest.TestCase):
         self.assertEqual(result["rows"], [row("deepseek-v4-flash", prompt=100, quota=250_000)])
         self.assertEqual(result["scope"]["endpoint"], "/api/mine/usage_statistics")
         self.assertTrue(result["complete"])
-        self.assertTrue(result["session_health"]["state_refreshed"])
         self.assertFalse(result["session_health"]["silent_sso_attempted"])
+        self.assertNotIn("sample-user", json.dumps(result))
+        status = oneapi_usage.successful_status_metadata(result, timezone="Asia/Shanghai")
+        self.assertEqual(status["status"], "fresh")
+        self.assertFalse(status["notification"]["required"])
 
     def test_incomplete_browser_result_is_rejected_instead_of_published(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            state_path = Path(tmp) / "state.json"
-            state_path.write_text(
-                json.dumps(saved_browser_state()), encoding="utf-8"
+        with self.assertRaisesRegex(oneapi_usage.OneApiRefreshFailed, "incomplete"):
+            self.run_collection(
+                {"_complete": False, "_rows": [stats_row("deepseek-v4-flash", prompt=100)]},
+                since="2026-07-29",
+                until="2026-07-29",
             )
-            browser_result = json.dumps(
-                {
-                    "_complete": False,
-                    "_rows": [stats_row("deepseek-v4-flash", prompt=100)],
-                }
-            )
-            completed = [
-                subprocess.CompletedProcess([], 0, stdout="", stderr=""),
-                auth_completed(authenticated=True),
-                browser_completed(json.loads(browser_result)),
-                subprocess.CompletedProcess([], 0, stdout="", stderr=""),
-            ]
-
-            with (
-                mock.patch.object(
-                    oneapi_usage.subprocess,
-                    "run",
-                    side_effect=completed,
-                ),
-                mock.patch.object(
-                    oneapi_usage,
-                    "chrome_use_path",
-                    return_value="/usr/bin/true",
-                ),
-                mock.patch.object(
-                    oneapi_usage,
-                    "save_session_state_atomic",
-                    return_value={"state_refreshed": True, "warning": ""},
-                ),
-            ):
-                with self.assertRaisesRegex(RuntimeError, "incomplete"):
-                    oneapi_usage.collect_oneapi(
-                        timezone="Asia/Shanghai",
-                        state_path=str(state_path),
-                        since="2026-07-29",
-                        until="2026-07-29",
-                    )
-
-    def run_collection(self, browser_result: dict, **window):
-        with tempfile.TemporaryDirectory() as tmp:
-            state_path = Path(tmp) / "state.json"
-            state_path.write_text(
-                json.dumps(saved_browser_state()), encoding="utf-8"
-            )
-            completed = [
-                subprocess.CompletedProcess([], 0, stdout="", stderr=""),
-                auth_completed(authenticated=True),
-                browser_completed(browser_result),
-                subprocess.CompletedProcess([], 0, stdout="", stderr=""),
-            ]
-            with (
-                mock.patch.object(
-                    oneapi_usage.subprocess,
-                    "run",
-                    side_effect=completed,
-                ),
-                mock.patch.object(
-                    oneapi_usage,
-                    "chrome_use_path",
-                    return_value="/usr/bin/true",
-                ),
-                mock.patch.object(
-                    oneapi_usage,
-                    "save_session_state_atomic",
-                    return_value={"state_refreshed": True, "warning": ""},
-                ),
-            ):
-                return oneapi_usage.collect_oneapi(
-                    timezone="Asia/Shanghai",
-                    state_path=str(state_path),
-                    **window,
-                )
 
     def test_statistics_window_is_one_request_with_all_sources(self):
         result = self.run_collection(
@@ -640,51 +468,16 @@ class OneApiBrowserCollectionTests(unittest.TestCase):
         self.assertEqual(len(result["rows"]), 3)
 
     def test_window_longer_than_90_days_is_fetched_as_consecutive_requests(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            state_path = Path(tmp) / "state.json"
-            state_path.write_text(
-                json.dumps(saved_browser_state()), encoding="utf-8"
-            )
-            completed = [
-                subprocess.CompletedProcess([], 0, stdout="", stderr=""),
-                auth_completed(authenticated=True),
-                browser_completed(
-                    {
-                        "_complete": True,
-                        "_rows": [stats_row("claude-opus-5-5", date="2026-08-13", prompt=10)],
-                    }
-                ),
-                browser_completed(
-                    {
-                        "_complete": True,
-                        "_rows": [stats_row("claude-opus-5-5", date="2026-11-20", prompt=20)],
-                    }
-                ),
-                subprocess.CompletedProcess([], 0, stdout="", stderr=""),
-            ]
-            with (
-                mock.patch.object(
-                    oneapi_usage.subprocess,
-                    "run",
-                    side_effect=completed,
-                ) as run,
-                mock.patch.object(
-                    oneapi_usage,
-                    "chrome_use_path",
-                    return_value="/usr/bin/true",
-                ),
-                mock.patch.object(
-                    oneapi_usage,
-                    "save_session_state_atomic",
-                    return_value={"state_refreshed": True, "warning": ""},
-                ),
-            ):
-                result = oneapi_usage.collect_oneapi(
-                    timezone="Asia/Shanghai",
-                    state_path=str(state_path),
-                    since="2026-08-13",
-                    until="2026-11-20",
-                )
+        first = browser_completed({
+            "_complete": True,
+            "_rows": [stats_row("claude-opus-5-5", date="2026-08-13", prompt=10)],
+        })
+        second = browser_completed({
+            "_complete": True,
+            "_rows": [stats_row("claude-opus-5-5", date="2026-11-20", prompt=20)],
+        })
+        with self.browser(auth_completed(), first, second, auth_completed()) as run:
+            result = oneapi_usage.collect_oneapi(since="2026-08-13", until="2026-11-20")
 
         requests = [call.kwargs["input"] for call in run.call_args_list[2:4]]
         self.assertIn("start_time=2026-08-13&end_time=2026-11-10", requests[0])
@@ -719,308 +512,74 @@ class OneApiBrowserCollectionTests(unittest.TestCase):
             )
 
     def test_initial_auth_failure_attempts_silent_sso_once_then_succeeds(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            state_path = Path(tmp) / "state.json"
-            state_path.write_text(
-                json.dumps(saved_browser_state()), encoding="utf-8"
-            )
-            completed = [
-                subprocess.CompletedProcess([], 0, stdout="", stderr=""),
-                auth_completed(
-                    authenticated=False,
-                    error_code="oneapi_reauth_required",
-                ),
-                subprocess.CompletedProcess([], 0, stdout="", stderr=""),
-                subprocess.CompletedProcess([], 0, stdout="", stderr=""),
-                auth_completed(authenticated=True),
-                browser_completed(
-                    {
-                        "_complete": True,
-                        "_rows": [stats_row("grok-4.5", prompt=10)],
-                    }
-                ),
-                subprocess.CompletedProcess([], 0, stdout="", stderr=""),
-            ]
-            with (
-                mock.patch.object(
-                    oneapi_usage.subprocess,
-                    "run",
-                    side_effect=completed,
-                ) as run,
-                mock.patch.object(
-                    oneapi_usage,
-                    "chrome_use_path",
-                    return_value="/usr/bin/true",
-                ),
-                mock.patch.object(
-                    oneapi_usage,
-                    "save_session_state_atomic",
-                    return_value={"state_refreshed": True, "warning": ""},
-                ) as save_state,
-                mock.patch.object(oneapi_usage.time, "sleep") as sleep,
-            ):
-                result = oneapi_usage.collect_oneapi(
-                    timezone="Asia/Shanghai",
-                    state_path=str(state_path),
-                    since="2026-07-29",
-                    until="2026-07-29",
-                )
+        expired = auth_completed(error_code="oneapi_reauth_required")
+        redirect = subprocess.CompletedProcess([], 0, stdout="", stderr="")
+        stats = browser_completed({
+            "_complete": True,
+            "_rows": [stats_row("grok-4.5", prompt=10)],
+        })
+        with self.browser(expired, redirect, expired, auth_completed(), stats, auth_completed()) as run:
+            result = oneapi_usage.collect_oneapi(since="2026-07-29", until="2026-07-29")
 
-        log_opens = [
-            call.args[0]
-            for call in run.call_args_list
-            if call.args and call.args[0][-2:] == ["open", oneapi_usage.ONEAPI_BASE + "/log"]
-        ]
-        self.assertEqual(len(log_opens), 1)
-        sleep.assert_called_once_with(2)
         self.assertEqual(
-            sum(
-                1
-                for call in run.call_args_list
-                if call.args
-                and call.args[0][-2:]
-                == ["open", oneapi_usage.ONEAPI_BASE + "/api/user/self"]
-            ),
-            2,
+            [call.args[0][-1] for call in run.call_args_list if call.args[0][3] == "open"],
+            [oneapi_usage.ONEAPI_BASE + "/mine", oneapi_usage.ONEAPI_BASE + "/log"],
         )
-        save_state.assert_called_once()
         self.assertTrue(result["session_health"]["silent_sso_attempted"])
 
     def test_reauth_required_after_one_silent_sso_attempt(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            state_path = Path(tmp) / "state.json"
-            state_path.write_text(
-                json.dumps(saved_browser_state()), encoding="utf-8"
-            )
-            completed = [
-                subprocess.CompletedProcess([], 0, stdout="", stderr=""),
-                auth_completed(
-                    authenticated=False,
-                    error_code="oneapi_reauth_required",
-                ),
-                subprocess.CompletedProcess([], 0, stdout="", stderr=""),
-                subprocess.CompletedProcess([], 0, stdout="", stderr=""),
-                auth_completed(
-                    authenticated=False,
-                    error_code="oneapi_reauth_required",
-                ),
-                subprocess.CompletedProcess([], 0, stdout="", stderr=""),
-            ]
-            with (
-                mock.patch.object(
-                    oneapi_usage.subprocess,
-                    "run",
-                    side_effect=completed,
-                ) as run,
-                mock.patch.object(
-                    oneapi_usage,
-                    "chrome_use_path",
-                    return_value="/usr/bin/true",
-                ),
-                mock.patch.object(oneapi_usage.time, "sleep"),
-            ):
-                with self.assertRaises(oneapi_usage.OneApiReauthRequired) as raised:
-                    oneapi_usage.collect_oneapi(
-                        state_path=str(state_path),
-                        since="2026-07-29",
-                        until="2026-07-29",
-                    )
+        expired = auth_completed(error_code="oneapi_reauth_required")
+        redirect = subprocess.CompletedProcess([], 0, stdout="", stderr="")
+        with self.browser(expired, redirect, *([expired] * 5)) as run:
+            with self.assertRaises(oneapi_usage.OneApiReauthRequired) as raised:
+                oneapi_usage.collect_oneapi(since="2026-07-29", until="2026-07-29")
 
-        self.assertEqual(
-            raised.exception.error_code,
-            "oneapi_reauth_required",
-        )
         self.assertTrue(raised.exception.metadata["silent_sso_attempted"])
-        self.assertEqual(
-            sum(
-                1
-                for call in run.call_args_list
-                if call.args
-                and call.args[0][-2:]
-                == ["open", oneapi_usage.ONEAPI_BASE + "/log"]
-            ),
-            1,
-        )
+        self.assertEqual(sum(c.args[0][-1] == oneapi_usage.ONEAPI_BASE + "/log" for c in run.call_args_list), 1)
+        self.assertEqual(run.call_args_list[-1].args[0][-1], "done")
 
     def test_network_auth_failure_does_not_attempt_silent_sso(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            state_path = Path(tmp) / "state.json"
-            state_path.write_text(
-                json.dumps(saved_browser_state()), encoding="utf-8"
-            )
-            completed = [
-                subprocess.CompletedProcess([], 0, stdout="", stderr=""),
-                auth_completed(
-                    authenticated=False,
-                    error_code="oneapi_network_unavailable",
-                ),
-                subprocess.CompletedProcess([], 0, stdout="", stderr=""),
-            ]
-            with (
-                mock.patch.object(
-                    oneapi_usage.subprocess,
-                    "run",
-                    side_effect=completed,
-                ) as run,
-                mock.patch.object(
-                    oneapi_usage,
-                    "chrome_use_path",
-                    return_value="/usr/bin/true",
-                ),
-            ):
-                with self.assertRaises(oneapi_usage.OneApiNetworkUnavailable):
-                    oneapi_usage.collect_oneapi(
-                        state_path=str(state_path),
-                        since="2026-07-29",
-                        until="2026-07-29",
-                    )
+        with self.browser(auth_completed(error_code="oneapi_network_unavailable")) as run:
+            with self.assertRaises(oneapi_usage.OneApiNetworkUnavailable):
+                oneapi_usage.collect_oneapi(days=1)
 
-        self.assertFalse(
-            any(
-                call.args
-                and call.args[0][-2:]
-                == ["open", oneapi_usage.ONEAPI_BASE + "/log"]
-                for call in run.call_args_list
-            )
-        )
+        self.assertEqual([c.args[0][3] for c in run.call_args_list], ["open", "eval", "done"])
+
+    def test_missing_identity_cannot_replace_the_account_snapshot(self):
+        with self.browser(auth_completed(username="")) as run:
+            with self.assertRaises(oneapi_usage.OneApiRefreshFailed):
+                oneapi_usage.collect_oneapi(days=1)
+        self.assertEqual([c.args[0][3] for c in run.call_args_list], ["open", "eval", "done"])
+
+    def test_unexpected_profile_rejects_collection_before_fetching_statistics(self):
+        with self.browser(auth_completed(username="another-user")) as run:
+            with self.assertRaises(oneapi_usage.OneApiAccountMismatch) as raised:
+                oneapi_usage.collect_oneapi(days=1)
+        self.assertEqual([c.args[0][3] for c in run.call_args_list], ["open", "eval", "done"])
+        status = oneapi_usage.failed_status_metadata(raised.exception, timezone="Asia/Shanghai")
+        self.assertEqual(status["error_code"], "oneapi_account_mismatch")
+        self.assertNotIn("another-user", str(raised.exception) + json.dumps(status))
+
+    def test_profile_switch_during_collection_discards_snapshot(self):
+        stats = browser_completed({"_complete": True, "_rows": [stats_row("grok-4.5", prompt=10)]})
+        with self.browser(auth_completed(), stats, auth_completed(user_id=11)) as run:
+            with self.assertRaises(oneapi_usage.OneApiAccountMismatch):
+                oneapi_usage.collect_oneapi(since="2026-07-29", until="2026-07-29")
+        self.assertEqual(run.call_args_list[-1].args[0][-1], "done")
 
     def test_daemon_failure_has_distinct_code_without_raw_stderr(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            state_path = Path(tmp) / "state.json"
-            state_path.write_text(
-                json.dumps(saved_browser_state()), encoding="utf-8"
-            )
-            failure = subprocess.CompletedProcess(
-                [],
-                1,
-                stdout="",
-                stderr="Failed to connect to daemon token=must-not-escape",
-            )
-            with (
-                mock.patch.object(
-                    oneapi_usage.subprocess,
-                    "run",
-                    return_value=failure,
-                ),
-                mock.patch.object(
-                    oneapi_usage,
-                    "chrome_use_path",
-                    return_value="/usr/bin/false",
-                ),
-            ):
-                with self.assertRaises(oneapi_usage.OneApiBrowserUnavailable) as raised:
-                    oneapi_usage.collect_oneapi(
-                        state_path=str(state_path),
-                        since="2026-07-29",
-                        until="2026-07-29",
-                    )
-
-        self.assertEqual(
-            raised.exception.error_code,
-            "oneapi_browser_unavailable",
+        failure = subprocess.CompletedProcess(
+            [], 1, stdout="", stderr="Failed to connect to daemon token=must-not-escape",
         )
+        with (
+            mock.patch.object(oneapi_usage.subprocess, "run", return_value=failure),
+            mock.patch.object(oneapi_usage, "chrome_use_path", return_value="/usr/bin/false"),
+        ):
+            with self.assertRaises(oneapi_usage.OneApiBrowserUnavailable) as raised:
+                oneapi_usage.collect_oneapi(days=1)
+
+        self.assertEqual(raised.exception.error_code, "oneapi_browser_unavailable")
         self.assertNotIn("must-not-escape", str(raised.exception))
-
-    def test_state_save_is_validated_secured_and_atomically_replaced(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            state_path = Path(tmp) / "state.json"
-            state_path.write_text('{"old": true}\n', encoding="utf-8")
-            now = oneapi_usage.dt.datetime(
-                2026,
-                7,
-                31,
-                12,
-                tzinfo=oneapi_usage.dt.timezone.utc,
-            )
-            saved = saved_browser_state(
-                expiry=now.timestamp() + 47 * 3600,
-            )
-
-            def save_state(command, **_kwargs):
-                Path(command[-1]).write_text(
-                    json.dumps(saved),
-                    encoding="utf-8",
-                )
-                return subprocess.CompletedProcess([], 0, stdout="", stderr="")
-
-            with mock.patch.object(
-                oneapi_usage.subprocess,
-                "run",
-                side_effect=save_state,
-            ):
-                health = oneapi_usage.save_session_state_atomic(
-                    "/usr/bin/true",
-                    "oneapi-test",
-                    str(state_path),
-                    now=now,
-                )
-
-            persisted = json.loads(state_path.read_text(encoding="utf-8"))
-            persisted_names = {cookie["name"] for cookie in persisted["cookies"]}
-            self.assertIn("session", persisted_names)
-            self.assertIn("USER_BIND_TOKEN", persisted_names)
-            self.assertIn("X-MFA-AUTH", persisted_names)
-            self.assertIn("SECURE_ZT_EXTRA_INFO", persisted_names)
-            self.assertIn("UUAP_TRACE_TOKEN", persisted_names)
-            self.assertNotIn("unrelated-session", {
-                cookie["value"] for cookie in persisted["cookies"]
-            })
-            self.assertEqual(
-                [origin["origin"] for origin in persisted["origins"]],
-                [oneapi_usage.ONEAPI_BASE],
-            )
-            self.assertEqual(state_path.stat().st_mode & 0o777, 0o600)
-            self.assertTrue(health["state_refreshed"])
-            self.assertEqual(health["warning"], "oneapi_auth_expiring")
-            self.assertIn("oneapi_session", health["expiring_components"])
-
-    def test_launch_state_is_scoped_before_isolated_browser_start(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            source = Path(tmp) / "state.json"
-            source.write_text(
-                json.dumps(saved_browser_state()), encoding="utf-8"
-            )
-            launch_state = oneapi_usage._scoped_launch_state(str(source))
-            try:
-                scoped = json.loads(launch_state.read_text(encoding="utf-8"))
-                self.assertEqual(launch_state.stat().st_mode & 0o777, 0o600)
-                self.assertNotIn(
-                    "unrelated-session",
-                    {cookie["value"] for cookie in scoped["cookies"]},
-                )
-                self.assertEqual(
-                    [origin["origin"] for origin in scoped["origins"]],
-                    [oneapi_usage.ONEAPI_BASE],
-                )
-            finally:
-                launch_state.unlink(missing_ok=True)
-
-    def test_invalid_state_save_preserves_previous_state(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            state_path = Path(tmp) / "state.json"
-            original = '{"old": true}\n'
-            state_path.write_text(original, encoding="utf-8")
-
-            def save_invalid(command, **_kwargs):
-                Path(command[-1]).write_text(
-                    json.dumps({"cookies": [], "origins": []}),
-                    encoding="utf-8",
-                )
-                return subprocess.CompletedProcess([], 0, stdout="", stderr="")
-
-            with mock.patch.object(
-                oneapi_usage.subprocess,
-                "run",
-                side_effect=save_invalid,
-            ):
-                with self.assertRaises(oneapi_usage.OneApiRefreshFailed):
-                    oneapi_usage.save_session_state_atomic(
-                        "/usr/bin/true",
-                        "oneapi-test",
-                        str(state_path),
-                    )
-
-            self.assertEqual(state_path.read_text(encoding="utf-8"), original)
 
     def test_reauth_status_requests_one_daily_deduplicated_notification(self):
         error = oneapi_usage.OneApiReauthRequired(
@@ -1083,6 +642,8 @@ class OneApiPublishFlowTests(unittest.TestCase):
         self.assertNotIn("passing the existing One API cache", source)
         self.assertIn("--days 31", source)
         self.assertIn('--status-out "$ONEAPI_STATUS_PATH"', source)
+        self.assertNotIn("ONEAPI_STATE_PATH", source)
+        self.assertNotIn("--state-path", source)
         self.assertIn("mktemp", source)
         self.assertIn('mv -f -- "$temp_path" "$cache_path"', source)
         self.assertNotIn('> "$cache_path"', source)
@@ -1227,6 +788,75 @@ class OneApiReconciliationTests(unittest.TestCase):
                 "unpriced_models": ["gemini 4 carbon"],
             },
         )
+
+    def test_external_keys_use_observed_model_names_for_grouping_and_rates(self):
+        for gateway, local in (
+            ("gemini-4-neon", "Gemini 4 Neon"),
+            ("kimi-k3.1-pro", "Kimi K3.1 Pro"),
+            ("future-12.5-flash", "Ｆuture_12.5  Flash"),
+            ("gpt-12-sample", "GPT 12 Sample"),
+        ):
+            with self.subTest(gateway=gateway):
+                snapshot = self.account_snapshot([row(gateway, prompt=10, quota=30)])
+                fragment = self.key2_fragment("mac-a", [
+                    {"date": "2026-07-29", "model": local, "input": 20, "cache_read": 10},
+                ])
+                merged = usage_report.add_key2_usage(
+                    snapshot, [fragment], timezone="Asia/Shanghai",
+                )
+                self.assertEqual(merged["key2"]["unpriced_models"], [])
+                owner = merged["codex"] if gateway.startswith("gpt-") else merged
+                point, = owner["daily_timeline"]
+                model, = point["model_breakdowns"]
+                self.assertEqual(model["model"], gateway)
+                self.assertCountEqual(model["raw_models"], [local, gateway])
+                self.assertEqual((model["total_tokens"], model["quota_total"]), (40, 120))
+                self.assertEqual(model["pricing_provenance"], "oneapi-estimated")
+                self.assertEqual(merged["raw_totals"]["total_tokens"], 40)
+
+    def test_rolling_window_keeps_the_id_and_estimate_for_unchanged_external_usage(self):
+        prior = self.account_snapshot([row("acme-7-pro", date="2026-07-27", prompt=10, quota=30)])
+        fragments = [self.key2_fragment("mac", [
+            {"date": "2026-07-29", "model": "Acme 7 Pro", "input": 50},
+        ])]
+        prior = usage_report.add_key2_usage(prior, fragments, timezone="Asia/Shanghai")
+        current = self.account_snapshot([])
+        current["window"]["start"] = "2026-07-28"
+        fragments.append(self.key2_fragment("mac-b", [
+            {"date": "2026-07-30", "model": "Acme 7 Pro", "input": 50},
+        ]))
+        merged = usage_report.add_key2_usage(
+            current, fragments, timezone="Asia/Shanghai", prior=prior,
+        )
+        earlier, later = [day["model_breakdowns"][0] for day in merged["daily_timeline"]]
+        self.assertEqual(earlier["model"], "acme-7-pro")
+        self.assertEqual(earlier["quota_total"], 150)
+        self.assertEqual(later["model"], "acme-7-pro")
+        self.assertEqual(later["pricing_provenance"], "unpriced")
+        self.assertEqual(later["quota_total"], 0)
+        self.assertEqual(oneapi_usage.classify_model("Claude Future 8"), "claude")
+        self.assertEqual(oneapi_usage.classify_model("GPT 8 Future"), "codex")
+
+    def test_unknown_ambiguous_and_distinct_versions_are_never_guessed(self):
+        account = [
+            row("beta-1-pro", prompt=10, quota=20),
+            row("beta_1_pro", prompt=10, quota=80),
+            row("other-3.1", prompt=1, quota=10),
+        ]
+        unknown = ["Beta 1 Pro", "New Model", "Other 3 1", "Other 3.1 internal"]
+        external, unpriced = oneapi_usage.price_key2_rows(
+            account, {"2026-07-29": {
+                name: {"input": 10, "requests": 1} for name in [*unknown, "beta-1-pro"]
+            }},
+        )
+        self.assertCountEqual(unpriced, unknown)
+        result = oneapi_usage.aggregate_rows([*account, *external])
+        models = {m["model"]: m for m in result["daily_timeline"][0]["model_breakdowns"]}
+        self.assertEqual(models["beta-1-pro"]["quota_total"], 40)
+        self.assertEqual(models["beta_1_pro"]["quota_total"], 80)
+        for name in unknown:
+            self.assertEqual(models[name.lower()]["pricing_provenance"], "unpriced")
+            self.assertEqual(models[name.lower()]["total_tokens"], 10)
 
     def test_key2_summary_is_published_with_the_oneapi_payload(self):
         public = usage_report.public_oneapi_payload(
@@ -1722,6 +1352,7 @@ class SourceStatusTests(unittest.TestCase):
     def test_public_oneapi_status_preserves_actionable_failure_codes(self):
         for error_code in (
             "oneapi_reauth_required",
+            "oneapi_account_mismatch",
             "oneapi_browser_unavailable",
             "oneapi_network_unavailable",
         ):
@@ -1758,8 +1389,6 @@ class SourceStatusTests(unittest.TestCase):
                 ),
                 encoding="utf-8",
             )
-            state_path = root / "oneapi-state.json"
-            state_path.write_text("{}", encoding="utf-8")
             status_path = root / "oneapi-status.json"
             status_path.write_text(
                 json.dumps({"error_code": "oneapi_reauth_required"}),
@@ -1788,7 +1417,6 @@ class SourceStatusTests(unittest.TestCase):
                 mock.patch.dict(
                     usage_report.os.environ,
                     {
-                        "ONEAPI_STATE_PATH": str(state_path),
                         "ONEAPI_STATUS_PATH": str(status_path),
                     },
                     clear=False,
@@ -1893,7 +1521,6 @@ class SourceStatusTests(unittest.TestCase):
             machines = root / "machines"
             machines.mkdir()
             usage_path = root / "usage.json"
-            missing_state = root / "missing-oneapi-state.json"
 
             (machines / "mac-test.json").write_text(
                 json.dumps(
@@ -1986,10 +1613,10 @@ class SourceStatusTests(unittest.TestCase):
                         "error": "missing local Cursor access token",
                     },
                 ),
-                mock.patch.dict(
-                    usage_report.os.environ,
-                    {"ONEAPI_STATE_PATH": str(missing_state)},
-                    clear=False,
+                mock.patch.object(
+                    usage_report.oneapi_usage,
+                    "collect_oneapi",
+                    side_effect=usage_report.oneapi_usage.OneApiBrowserUnavailable("Chrome unavailable"),
                 ),
             ):
                 result = usage_report.collect_usage(
@@ -2017,7 +1644,7 @@ class SourceStatusTests(unittest.TestCase):
         )
         self.assertEqual(status["window_end"], "2026-07-29")
         self.assertEqual(status["lag_days"], 1)
-        self.assertEqual(status["error"], "oneapi_state_unavailable")
+        self.assertEqual(status["error"], "oneapi_browser_unavailable")
 
     def test_repeated_oneapi_failure_without_data_remains_failed(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -2077,10 +1704,10 @@ class SourceStatusTests(unittest.TestCase):
                         "error": "missing local Cursor access token",
                     },
                 ),
-                mock.patch.dict(
-                    usage_report.os.environ,
-                    {"ONEAPI_STATE_PATH": str(root / "missing-state.json")},
-                    clear=False,
+                mock.patch.object(
+                    usage_report.oneapi_usage,
+                    "collect_oneapi",
+                    side_effect=usage_report.oneapi_usage.OneApiBrowserUnavailable("Chrome unavailable"),
                 ),
             ):
                 result = usage_report.collect_usage(
@@ -2098,7 +1725,7 @@ class SourceStatusTests(unittest.TestCase):
         self.assertEqual(status["last_success_at"], "")
         self.assertEqual(status["window_end"], "")
         self.assertIsNone(status["lag_days"])
-        self.assertEqual(status["error"], "oneapi_state_unavailable")
+        self.assertEqual(status["error"], "oneapi_browser_unavailable")
 
     def test_collect_usage_redacts_source_errors_but_logs_raw_diagnostics(self):
         sentinel = "SENTINEL_SECRET_TOKEN"
@@ -2108,7 +1735,6 @@ class SourceStatusTests(unittest.TestCase):
             machines = root / "machines"
             machines.mkdir()
             usage_path = root / "usage.json"
-            state_path = root / sentinel / "oneapi-state.json"
             (machines / "mac-test.json").write_text(
                 json.dumps(
                     {
@@ -2155,10 +1781,10 @@ class SourceStatusTests(unittest.TestCase):
                         ),
                     },
                 ),
-                mock.patch.dict(
-                    usage_report.os.environ,
-                    {"ONEAPI_STATE_PATH": str(state_path)},
-                    clear=False,
+                mock.patch.object(
+                    usage_report.oneapi_usage,
+                    "collect_oneapi",
+                    side_effect=usage_report.oneapi_usage.OneApiBrowserUnavailable("Chrome unavailable"),
                 ),
                 mock.patch.object(usage_report.sys, "stderr", stderr),
             ):
@@ -2181,7 +1807,7 @@ class SourceStatusTests(unittest.TestCase):
         )
         self.assertEqual(
             result["source_status"]["oneapi"]["error"],
-            "oneapi_state_unavailable",
+            "oneapi_browser_unavailable",
         )
         self.assertIn(sentinel, stderr.getvalue())
         self.assertIn(cursor_path, stderr.getvalue())
@@ -2235,10 +1861,10 @@ class SourceStatusTests(unittest.TestCase):
                         "error": "missing local Cursor access token",
                     },
                 ),
-                mock.patch.dict(
-                    usage_report.os.environ,
-                    {"ONEAPI_STATE_PATH": str(root / "missing-state.json")},
-                    clear=False,
+                mock.patch.object(
+                    usage_report.oneapi_usage,
+                    "collect_oneapi",
+                    side_effect=usage_report.oneapi_usage.OneApiBrowserUnavailable("Chrome unavailable"),
                 ),
             ):
                 result = usage_report.collect_usage(

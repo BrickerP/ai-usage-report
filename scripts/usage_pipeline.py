@@ -32,12 +32,12 @@ PINNED_MODEL_PRICES_PATH = SCRIPTS_DIR / "model_prices.v1.json"
 CURSOR_START = dt.datetime(2025, 1, 1, tzinfo=dt.timezone.utc)
 CURSOR_PRICING_VERSION = "cursor-charged-cents-v1"
 CURSOR_PRICING_PROVENANCE = "filtered-events-charged-cents"
-DEFAULT_ONEAPI_STATE_PATH = (
+DEFAULT_ONEAPI_STATUS_PATH = (
     Path.home()
     / "Library"
     / "Application Support"
     / "ai-usage-report"
-    / "oneapi-chrome-state.json"
+    / "oneapi-status.json"
 )
 
 
@@ -877,7 +877,7 @@ def key2_points_from_fragments(
     window_start: str,
     window_end: str,
 ) -> tuple[dict[str, dict[str, Counter]], list[str]]:
-    """SUM every Mac's second-key day x model totals inside the window."""
+    """Sum external-key usage by model and day across all Macs."""
     points: dict[str, dict[str, Counter]] = defaultdict(lambda: defaultdict(Counter))
     machines: list[str] = []
     for fragment in fragments:
@@ -903,10 +903,11 @@ def add_key2_usage(
     fragments: list[dict[str, Any]],
     *,
     timezone: str,
+    prior: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Re-aggregate a fresh account snapshot together with the second key.
+    """Combine a fresh account snapshot with external keys.
 
-    The second key's calls are logged under another One API account, so each
+    External calls belong to other One API accounts, so each
     Mac meters them from OpenCode (see opencode_key2_usage). Their quota is
     estimated from this account's own per-model rates in the same window.
     """
@@ -915,7 +916,7 @@ def add_key2_usage(
     end = str(window.get("end") or "")
     account_rows = [row for row in snapshot.get("rows") or [] if isinstance(row, dict)]
     points, machines = key2_points_from_fragments(fragments, start, end)
-    key2_rows, unpriced = oneapi_usage.price_key2_rows(account_rows, points)
+    key2_rows, unpriced = oneapi_usage.price_key2_rows(account_rows, points, prior=prior)
     combined = oneapi_usage.aggregate_rows(
         [*account_rows, *key2_rows],
         timezone=timezone,
@@ -2330,7 +2331,7 @@ SOURCE_STATUS_ERRORS = {
         "oneapi_network_unavailable",
         "oneapi_reauth_required",
         "oneapi_refresh_failed",
-        "oneapi_state_unavailable",
+        "oneapi_account_mismatch",
         "oneapi_unavailable",
     },
     "cursor": {
@@ -2344,7 +2345,7 @@ SOURCE_STATUS_ERRORS = {
         "oneapi_network_unavailable",
         "oneapi_reauth_required",
         "oneapi_refresh_failed",
-        "oneapi_state_unavailable",
+        "oneapi_account_mismatch",
         "oneapi_unavailable",
     },
 }
@@ -2473,9 +2474,9 @@ def gateway_charge_note(oneapi: Any) -> str:
     codex = charged_cny((oneapi.get("codex") or {}).get("daily_timeline"))
     other = charged_cny(oneapi.get("daily_timeline"))
     return (
-        f"The gateway actually charged ¥{claude + codex + other:,.0f} for {start} to {end}: "
+        f"Gateway charges total approximately ¥{claude + codex + other:,.0f} for {start} to {end}: "
         f"Claude ¥{claude:,.0f}, Codex ¥{codex:,.0f}, other models ¥{other:,.0f} "
-        "(the second key's share is estimated). "
+        "(external keys are estimated, excluding unpriced usage). "
     )
 
 
@@ -2926,7 +2927,7 @@ def collect_local_machine(
         )
     except Exception as exc:  # never block the local capture on OpenCode's database
         print(
-            f"WARN: second One API key usage was not refreshed; kept stored days: {exc}",
+            f"WARN: external One API key usage was not refreshed; kept stored days: {exc}",
             file=sys.stderr,
         )
         key2 = None
@@ -3186,10 +3187,6 @@ def collect_usage(
 
     # One API is the residual gateway source. Historical local Comate records are
     # retained under it only when no gateway record exists for the same date.
-    oneapi_state_path = os.environ.get(
-        "ONEAPI_STATE_PATH",
-        str(DEFAULT_ONEAPI_STATE_PATH),
-    )
     prior_rows = [
         row for row in (prior_payload.get("daily") or []) if isinstance(row, dict)
     ]
@@ -3212,7 +3209,6 @@ def collect_usage(
     oneapi_data: dict[str, Any] = {}
     oneapi_cache_loaded = False
     oneapi_refresh_complete = False
-    oneapi_refresh_error = ""
     oneapi_status_error = ""
 
     # If a pre-collected One API snapshot was provided, load it directly
@@ -3228,7 +3224,6 @@ def collect_usage(
             print(f"INFO: loaded pre-cached One API snapshot from {oneapi_cache_path}", file=sys.stderr)
             oneapi_refresh_complete = True
             oneapi_data["stale"] = False
-            oneapi_data["state_path"] = oneapi_state_path
             oneapi_data["legacy_history_discarded"] = bool(
                 legacy_oneapi_present and not prior_oneapi_compatible
             )
@@ -3239,12 +3234,7 @@ def collect_usage(
 
     if not oneapi_cache_loaded and skip_oneapi_live:
         status_path = Path(
-            os.environ.get(
-                "ONEAPI_STATUS_PATH",
-                str(
-                    Path(oneapi_state_path).with_name("oneapi-status.json")
-                ),
-            )
+            os.environ.get("ONEAPI_STATUS_PATH", str(DEFAULT_ONEAPI_STATUS_PATH))
         ).expanduser()
         attempt_status = load_usage_payload(status_path)
         attempt_error = str(attempt_status.get("error_code") or "")
@@ -3258,7 +3248,6 @@ def collect_usage(
             "kept prior compatible series."
         )
         print(f"WARN: {note} ({oneapi_status_error})", file=sys.stderr)
-        oneapi_refresh_error = note
         oneapi_data = {
             **prior_oneapi,
             "available": False,
@@ -3266,13 +3255,11 @@ def collect_usage(
             "accounting_version": oneapi_usage.ACCOUNTING_VERSION,
             "stale": True,
             "note": note,
-            "state_path": oneapi_state_path,
         }
-    elif not oneapi_cache_loaded and Path(oneapi_state_path).exists():
+    elif not oneapi_cache_loaded:
         try:
             oneapi_data = oneapi_usage.collect_oneapi(
                 timezone=timezone,
-                state_path=oneapi_state_path,
                 days=oneapi_days,
             )
             oneapi_data = validate_oneapi_snapshot(
@@ -3287,7 +3274,6 @@ def collect_usage(
             if not oneapi_refresh_complete:
                 oneapi_status_error = "oneapi_incomplete"
             oneapi_data["stale"] = False
-            oneapi_data["state_path"] = oneapi_state_path
             oneapi_data["legacy_history_discarded"] = bool(
                 legacy_oneapi_present and not prior_oneapi_compatible
             )
@@ -3296,7 +3282,6 @@ def collect_usage(
             if legacy_oneapi_present and not prior_oneapi_compatible:
                 note += " Legacy pre-v2 One API values were not retained."
             print(f"WARN: {note}", file=sys.stderr)
-            oneapi_refresh_error = note
             oneapi_status_error = (
                 str(exc.error_code)
                 if isinstance(exc, oneapi_usage.OneApiCollectorError)
@@ -3309,31 +3294,13 @@ def collect_usage(
                 "accounting_version": oneapi_usage.ACCOUNTING_VERSION,
                 "stale": True,
                 "note": note,
-                "state_path": oneapi_state_path,
             }
-    elif not oneapi_cache_loaded:
-        note = (
-            f"One API state not found at {oneapi_state_path}; "
-            f"kept prior compatible series. "
-            f"Run chrome-use state save {oneapi_state_path} after UUAP login."
-        )
-        if legacy_oneapi_present and not prior_oneapi_compatible:
-            note += " Legacy pre-v2 One API values were not retained."
-        print(f"WARN: {note}", file=sys.stderr)
-        oneapi_refresh_error = note
-        oneapi_status_error = "oneapi_state_unavailable"
-        oneapi_data = {
-            **prior_oneapi,
-            "available": False,
-            "complete": False,
-            "accounting_version": oneapi_usage.ACCOUNTING_VERSION,
-            "stale": True,
-            "note": note,
-            "state_path": oneapi_state_path,
-        }
 
     if oneapi_refresh_complete:
-        oneapi_data = add_key2_usage(oneapi_data, status_fragments, timezone=timezone)
+        oneapi_data = add_key2_usage(
+            oneapi_data, status_fragments, timezone=timezone,
+            prior=prior_oneapi if prior_oneapi_compatible else None,
+        )
 
     if not comate and isinstance(prior_oneapi.get("legacy_comate"), dict):
         comate = {
@@ -3813,7 +3780,7 @@ def main() -> int:
                         "cannot be recorded. "
                         "One API includes only non-GPT/Codex and non-Claude model families "
                         "from the gateway, such as Grok and DeepSeek. OpenCode calls made "
-                        "with the second One API key are logged under another account, so "
+                        "with additional One API keys are logged under other accounts, so "
                         "each Mac meters them from OpenCode's local database and the "
                         "key-split ledger and adds them to the same model families. "
                         "Historical local Comate context deltas are retained under One API "
@@ -3825,15 +3792,13 @@ def main() -> int:
                         "(OpenAI and Anthropic pricing pages): every model's persisted "
                         "input, output, and cache tokens are priced at standard rates, "
                         "short-context for GPT, with GPT-5.6 Sol at its regular rate rather "
-                        "than its temporary promotion. The One API gateway reports no "
-                        "Claude cache hits, so all Claude input is priced as uncached, "
-                        "which overstates what the same traffic costs with prompt caching. "
+                        "than its temporary promotion. Cache pricing uses reported components. "
                         "Models without a list price, and days stored without per-model "
                         "tokens, keep their recorded cost. "
                         "Cursor costs come from the authenticated Dashboard API. "
                         "One API shows the gateway's actual charge for its other models: "
-                        "quota at 250,000 units/CNY and ~0.14 USD/CNY; the second key's "
-                        "charge is estimated from this account's own quota per token for "
+                        "quota at 250,000 units/CNY and ~0.14 USD/CNY. External key "
+                        "usage is estimated from this account's own quota per token for "
                         "the same model in the same window. "
                         + gateway_charge_note(data.get("oneapi"))
                         + "Codex daily totals are SUMMED across public/machines/*.json "

@@ -672,7 +672,11 @@ class CursorReconciliationTests(unittest.TestCase):
                 mock.patch.object(usage_report, "collect_local_machine", return_value={
                     "today": "2026-11-23", "fragment_meta": {}, "codex_summary": {"tool": "Codex"}, "comate": {},
                 }),
-                mock.patch.dict(os.environ, {"ONEAPI_STATE_PATH": str(root / "absent")}),
+                mock.patch.object(
+                    usage_report.oneapi_usage,
+                    "collect_oneapi",
+                    side_effect=usage_report.oneapi_usage.OneApiBrowserUnavailable("Chrome unavailable"),
+                ),
                 mock.patch.object(usage_report.sys, "stderr"),
             ):
                 result = usage_report.collect_usage(
@@ -1108,18 +1112,16 @@ printf '1' > "$TEST_COUNTER"
 
 class PublishCliSafetyTests(unittest.TestCase):
     def setUp(self):
-        self._previous_oneapi_state_path = os.environ.get("ONEAPI_STATE_PATH")
-        self._oneapi_state_dir = tempfile.TemporaryDirectory()
-        os.environ["ONEAPI_STATE_PATH"] = str(
-            Path(self._oneapi_state_dir.name) / "missing-oneapi-state.json"
-        )
-
-    def tearDown(self):
-        if self._previous_oneapi_state_path is None:
-            os.environ.pop("ONEAPI_STATE_PATH", None)
-        else:
-            os.environ["ONEAPI_STATE_PATH"] = self._previous_oneapi_state_path
-        self._oneapi_state_dir.cleanup()
+        # Never contact a live browser or read the publisher's real status file.
+        sandbox = tempfile.TemporaryDirectory()
+        self.addCleanup(sandbox.cleanup)
+        env = mock.patch.dict(os.environ, {
+            "CHROME_USE_BIN": str(Path(sandbox.name) / "absent"),
+            "ONEAPI_STATUS_PATH": str(Path(sandbox.name) / "oneapi-status.json"),
+            "ONEAPI_CACHE_PATH": str(Path(sandbox.name) / "oneapi-cache.json"),
+        })
+        env.start()
+        self.addCleanup(env.stop)
 
     def git(self, cwd: Path, *args: str, check: bool = True):
         return subprocess.run(

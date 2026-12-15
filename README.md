@@ -7,7 +7,7 @@
   </picture>
 </a>
 
-A personal AI usage yearbook for **Codex / Claude Code / Cursor / One API**, backed by the existing multi-Mac collector. The Svelte 5 + TypeScript interface uses native SVG and D3 scales/shapes, with an editorial paper-and-ink layout. It loads the complete published `usage.json` at runtime; no date range or usage snapshot is baked into the page.
+A personal AI usage yearbook for **Codex, Claude Code, Cursor and the model families used through One API**, backed by the existing multi-Mac collector. The Svelte 5 + TypeScript interface uses native SVG and D3 scales/shapes, with an editorial paper-and-ink layout. It loads the complete published `usage.json` at runtime; no date range or usage snapshot is baked into the page.
 
 Explore All, 7/30/90 calendar days, or custom dates; select tools and exact models; inspect dates with the chart, keyboard or date index. Token categories, estimated costs, model details, source freshness and the paginated exact ledger remain available. Missing records remain unavailable rather than zero. See [DESIGN.md](DESIGN.md) for the UI contract.
 
@@ -25,7 +25,7 @@ npm install
 # Dev UI against public/usage.json
 npm run dev
 
-# Refresh data from this machine (needs Codex rollout logs + Cursor session + One API state)
+# Refresh data from this machine (needs Codex rollout logs + Cursor session + signed-in Chrome)
 export AI_USAGE_MACHINE_ID=mac-home          # unique per Mac
 export AI_USAGE_TIMEZONE=Asia/Shanghai
 npm run collect
@@ -70,7 +70,7 @@ npm run publish:pages
 What happens:
 
 1. Collect this Mac into the durable ledger `public/machines/<your-id>.json`
-   (Codex rollouts, plus OpenCode calls made with the second One API key)
+   (Codex rollouts, plus OpenCode calls made with external One API keys)
    - **First run** on a machine: seed full local history once
    - **Later runs**: re-read `mutable_from` through today, then keep yesterday + today open
    - If the Mac was off for days, the old boundary remains and every missed day is recovered
@@ -78,7 +78,7 @@ What happens:
 2. `git pull --rebase` — pick up the other Mac’s fragment and latest account snapshots
 3. After the pull, fetch and atomically cache the One API account's usage
    statistics for the last 31 calendar days (one request; a login outage shorter
-   than the window heals on the next successful run). Add every Mac's second-key
+   than the window heals on the next successful run). Add every Mac's external-key
    rows for the same window, then keep the Codex model family and Claude model
    family in their own series (Codex appends onto the local Codex series; Claude
    rebuilds the Claude Code series), and retain only residual non-GPT/Codex and
@@ -109,10 +109,10 @@ Same launchd schedule on both Macs is fine; a push collision just triggers re-me
 | Tool | Rule |
 |------|------|
 | Codex | Per-machine durable fragment; dates before `mutable_from` are frozen, the open window is re-collected from `~/.codex` rollout JSONL; report = SUM across `machines/*.json` **plus the One API gateway's Codex model family** (additive append, no dedup). A fragment marked `retired` remains in historical totals but is excluded from active freshness and hostname checks |
-| Claude Code | Account-level; rebuilt from the One API gateway's Claude model family (plus second-key rows). The payload keeps that family's daily series, so the One API window replaces only its own days and older gateway days keep their model tokens; days before the gateway series stay frozen; do not SUM across Macs |
+| Claude Code | Account-level; rebuilt from the One API gateway's Claude model family (plus external-key rows). The payload keeps that family's daily series, so the One API window replaces only its own days and older gateway days keep their model tokens; days before the gateway series stay frozen; do not SUM across Macs |
 | Cursor | Account-level; dates before `cursor_mutable_from` are frozen, the open window is refreshed; do not SUM across Macs |
-| One API | Account-level residual gateway series; collect after pull, keep the GPT/Codex model family in a dedicated `codex` series and the Claude family in the `claude` series, replace only a complete 31-day statistics window, and keep prior history on missing/expired state or an incomplete response. Local Comate history is retained here only for dates without gateway coverage |
-| Second One API key | OpenCode sends most One API requests with a key that belongs to another account, so this account's statistics never include them. Each Mac meters those calls locally (`oneapi_key2` in its fragment); the merge SUMs every Mac's rows for the One API window and adds them to the same model families, with quota estimated from this account's own quota per token for that model |
+| One API | Account-level residual gateway series; collect after pull, keep the GPT/Codex model family in a dedicated `codex` series and the Claude family in the `claude` series, replace only a complete 31-day statistics window, and keep prior history on authentication failure or an incomplete response. Local Comate history is retained here only for dates without gateway coverage |
+| External One API keys | Slot 1 belongs to the account in Chrome. Each additional slot must belong to a different account from slot 1. Each Mac meters those calls locally (`oneapi_key2` in its fragment); the merge SUMs every Mac's rows for the One API window and adds them to the same model families, with quota estimated from this account's own quota per token for that model |
 
 The non-overlap rule assumes Cursor reports its own cloud usage and
 `use_openai_key=false`. This is the currently verified account configuration.
@@ -187,15 +187,15 @@ Do not use `--force-reseed` for this migration.
 | `src/lib/report.ts` | Calendar ranges, tool/model scopes, token parts and exact records |
 | `src/lib/pattern.ts` | Data-derived usage patterns and first/record/last bookmarks |
 | `public/ai-usage-card-{light,dark}.svg` | Generated static GitHub README cards |
-| `public/machines/<id>.json` | Per-Mac Codex fragment, second-key OpenCode usage, and one-time local Comate history |
+| `public/machines/<id>.json` | Per-Mac Codex fragment, external-key OpenCode usage, and one-time local Comate history |
 | `scripts/generate_readme_cards.mjs` | Dynamic summary + weekly Skyline SVG generator |
 | `scripts/usage_pipeline.py` | Collect + merge |
 | `scripts/ai_usage_comparison_image.py` | Compatibility CLI for the former collector name |
 | `scripts/model_prices.v1.json` | Versioned list-price ledger for Codex and Claude Code |
 | `scripts/cursor_usage_api.py` | Cursor session, API, redaction, and event normalization library |
 | `scripts/cursor_usage_api_probe.py` | Manual Cursor diagnostic export CLI |
-| `scripts/oneapi_usage.py` | One API browser collection, model ownership filter, second-key pricing, and aggregation |
-| `scripts/opencode_key2_usage.py` | Second-key calls from OpenCode's database joined with the key-split request ledger |
+| `scripts/oneapi_usage.py` | One API browser collection, model ownership filter, external-key pricing, and aggregation |
+| `scripts/opencode_key2_usage.py` | External-key calls from OpenCode's database joined with the key-split request ledger |
 | `scripts/opencode_oneapi_models.v1.json` | OpenCode model IDs whose One API log name differs |
 | `scripts/comate_usage.py` | Local Comate session parser |
 | `scripts/machine_fragments.py` | Fragment I/O + SUM merge |
@@ -216,24 +216,26 @@ Do not use `--force-reseed` for this migration.
   `contextUsed` deltas; cost always 0), migrated under One API only on dates
   without gateway coverage
 - One API: the account's usage statistics (`/api/mine/usage_statistics`, day × model ×
-  source totals of requests, tokens and quota) through a saved `chrome-use` UUAP
+  source totals of requests, tokens and quota) through the signed-in Chrome
   session. The GPT/Codex
   model families are split out into a dedicated `codex` series (appended onto the
   local Codex tool series); the Claude model family is split out into the
   Claude Code tool; other named models such as Grok,
-  DeepSeek, GLM, Kimi, and MiniMax form the residual series. Empty model names are
-  excluded as unclassified. Ownership matching recognizes provider prefixes
+  DeepSeek, GLM, Kimi, and MiniMax form the residual series. Billed calls with
+  empty model names appear under Other. Ownership matching recognizes provider prefixes
   separated by `/`, `.`, `:`, `,`, or `\\`, so names such as
   `anthropic.claude-*`, `openai.gpt-*`, and `provider.o3` are classified
   deterministically. Each snapshot records its account scope, timezone-aware
   capture time, ownership-rule version, complete calendar window, and a stable
   SHA-256 content id; model rows retain canonical and raw labels.
-- Second One API key: OpenCode's `oneapi-key-split` plugin sends most One API
-  requests with a key from another account and appends one line per response to
+- External One API keys: OpenCode's `oneapi-key-split` plugin writes one line per response to
   `~/.local/state/oneapi-key-split/requests-YYYY-MM.jsonl` (time, session, request
-  kind, key 1 or 2, status; never the key). Each publish joins those lines with the
+  kind, numeric slot, status, no secret). Each publish joins those lines with the
   assistant and compaction rows of `~/.local/share/opencode/opencode.db` (read-only)
-  and records the key-2 calls' tokens per day and gateway model name. Forked
+  and resolves retries across all slots before counting calls. The account already
+  includes slot 1. Slots 2 and above contribute their metered tokens to
+  `oneapi_key2`, grouped by day and model. Each slot has a call count in the
+  fragment stats. Forked
   sessions copy their parent's messages, so identical copies count once.
   `backfill-YYYY-MM.jsonl` covers calls from before the plugin kept a ledger; it
   was derived once by matching local calls against this account's own log records
@@ -244,38 +246,39 @@ Do not use `--force-reseed` for this migration.
   Anthropic standard rates (short-context rates for GPT; GPT-5.6 Sol at its regular
   rate, not its temporary promotion). Each publish prices every Codex and Claude
   model that has persisted input, output, and cache tokens, on every stored day,
-  from every Mac and the gateway. The gateway reports no Claude cache hits, so all
-  Claude input is priced as uncached, which overstates what the same traffic costs
-  with prompt caching. Models without a list price, and days stored without
+  from every Mac and the gateway. Cache pricing uses the components returned by the gateway. Models without a list price, and days stored without
   per-model tokens, keep their recorded collector estimate or gateway charge with
   explicit `legacy`/`unpriced` provenance.
   Cursor uses its account API. One API shows the gateway's actual charge for its
   other models: quota converted at 250,000 units/CNY and estimated at the pinned
   0.14 USD/CNY rate. The `oneapi` payload keeps the gateway charge for the Claude
   and Codex families too, and the cost note states the latest window's total.
-  Second-key quota is an estimate: tokens times this account's quota per token for
+  External-key quota is an estimate: tokens times this account's quota per token for
   the same model in the same window (OpenCode's own key-1 calls, which carry no
   source header, else the model's calls from any source); gateway model rows that
   include it carry `pricing_provenance: oneapi-estimated`.
 
-Save or refresh the One API browser state after logging in manually:
+The collector resolves OpenCode names against model IDs observed in gateway
+statistics across the ledger. Exact names win. Case, Unicode width, spaces, underscores and
+hyphens can vary if precisely one ID matches. Version punctuation and suffixes
+remain significant. The checked-in aliases cover verified name changes such as
+an omitted provider or dated release. Ambiguous and unknown rows retain their
+tokens and carry `unpriced` until a rate is available. If the last rate sample
+leaves the rolling window, an existing estimate is retained only for the same
+day, model and external token count.
 
-```bash
-chrome-use open https://oneapi-comate.baidu-int.com/log
-install -d -m 700 "$HOME/Library/Application Support/ai-usage-report"
-chrome-use state save "$HOME/Library/Application Support/ai-usage-report/oneapi-chrome-state.json"
-chmod 600 "$HOME/Library/Application Support/ai-usage-report/oneapi-chrome-state.json"
-```
+### One API sign-in
 
-The default state location is persistent across reboots. Use
-`ONEAPI_STATE_PATH` to choose another state file. Collection is complete-or-
-nothing: network or authentication failures retain the prior published One
-API series instead of writing a partial or zero snapshot. The publisher collects
-this account snapshot after `git pull` and installs its cache with an atomic
-rename, preventing an older pre-pull or half-written cache from replacing newer
-remote data. Set `CHROME_USE_BIN`
-when the executable is outside the LaunchAgent `PATH`; otherwise the collector
-also checks `~/.local/bin/chrome-use`.
+Use the chrome-use extension in your regular Chrome profile and sign in to
+[One API](https://oneapi-comate.baidu-int.com/mine). Keep Chrome connected
+during scheduled runs. With multiple profiles, set `ONEAPI_EXPECTED_USERNAME`
+in the LaunchAgent environment to restrict collection to the report account.
+The collector opens a separate background tab, checks the account before and
+after fetching statistics, then closes its own session. It never exports cookies.
+When SSO requires confirmation, sign in normally in Chrome. The next successful
+run re-reads the full window. If the browser is unavailable, authentication
+fails or the account changes, the publisher retains the previous snapshot and
+reports the failure. The cache is replaced atomically after pulling remote data.
 
 The statistics endpoint accepts at most 90 days per request; longer windows are
 fetched as consecutive requests. To rebuild older gateway days once, collect a
@@ -287,6 +290,11 @@ python3 scripts/usage_pipeline.py --json-out public/usage.json \
   --machines-dir public/machines --machine-id "$AI_USAGE_MACHINE_ID" \
   --merge-only --oneapi-days 100 --oneapi-cache-path /tmp/oneapi-100.json
 ```
+
+The overview groups the residual One API models by family, including new
+model prefixes as they appear. Use `?family=gemini&range=30` for one family
+or append `&model=gemini-4-neon` for a specific model. The `?tool=oneapi`
+subtotal covers the same families once, excluding the GPT and Claude series.
 
 Each published daily row carries model breakdowns. The yearbook aggregates the
 selected calendar window; tool and model selection updates the chart, precise totals,
@@ -342,8 +350,8 @@ Optional env:
 - `AI_USAGE_TIMEZONE` (default `Asia/Shanghai`)
 - `GH_PUBLISH_ACCOUNT` (default `BrickerP`; commit author/config label only, not authentication identity)
 - `PUBLISH_BRANCH` (default `main`)
-- `ONEAPI_STATE_PATH` (default
-  `~/Library/Application Support/ai-usage-report/oneapi-chrome-state.json`)
+- `ONEAPI_EXPECTED_USERNAME` (restrict the signed-in One API account)
+- `ONEAPI_STATUS_PATH` (default `~/Library/Application Support/ai-usage-report/oneapi-status.json`)
 - `CHROME_USE_BIN` (optional explicit path to the `chrome-use` executable)
 - `AI_USAGE_RETRY_ATTEMPTS` / `AI_USAGE_RETRY_DELAY_SECONDS`
 - `AI_USAGE_JOB_RETRY_ATTEMPTS` / `AI_USAGE_JOB_RETRY_DELAY_SECONDS`
