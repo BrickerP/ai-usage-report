@@ -368,8 +368,24 @@ test('a retained source is marked on affected rows and the warning follows the s
   await page.locator('#clear').click()
   await page.locator('#clear').click()
   assert.equal(await page.locator('#rank .retained').count(), 1)
-  await page.setViewportSize(mobile)
-  await noOverflow(page)
+  await page.locator('#theme').selectOption('dark')
+  for (const size of [desktop, mobile]) {
+    await page.setViewportSize(size)
+    await noOverflow(page)
+    const contrast = await page.locator('#stamp span').evaluate(el => {
+      const lightness = color => {
+        const channels = color.match(/[0-9]+/g).slice(0, 3).map(value => {
+          const v = Number(value) / 255
+          return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4
+        })
+        return .2126 * channels[0] + .7152 * channels[1] + .0722 * channels[2]
+      }
+      const fg = lightness(getComputedStyle(el).color)
+      const bg = lightness(getComputedStyle(document.documentElement).backgroundColor)
+      return (Math.max(fg, bg) + .05) / (Math.min(fg, bg) + .05)
+    })
+    assert.ok(contrast >= 4.5, 'low contrast for delayed source at ' + size.width + 'px')
+  }
   await page.locator('[data-period="30"]').click()
   assert.doesNotMatch(await notice.textContent(), /Cursor/)
   assert.match(await page.locator('#stamp').getAttribute('aria-label'), /1 delayed/)
