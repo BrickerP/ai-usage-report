@@ -3,13 +3,13 @@
   "pricing_version": "2026-11-20.v1",
   "machine_id": "mac-m1-local",
   "hostname": "yupengs-MacBook-Pro.local",
-  "collected_at": "2026-12-08T17:05:02+08:00",
-  "captured_at": "2026-12-08T17:05:02+08:00",
-  "snapshot_id": "mac-m1-local@2026-12-08T17:05:02+08:00",
+  "collected_at": "2026-12-15T11:57:08+08:00",
+  "captured_at": "2026-12-15T11:57:08+08:00",
+  "snapshot_id": "mac-m1-local@2026-12-15T11:57:08+08:00",
   "seeded_at": "2026-11-19T01:05:01+08:00",
   "seeded": true,
   "append_mode": true,
-  "mutable_from": "2026-12-07",
+  "mutable_from": "2026-12-14",
   "last_mode": "append",
   "last_append_stats": {
     "frozen_kept": 1,
@@ -61,25 +61,18 @@
   ],
   "oneapi_key2": {
     "version": 1,
-    "collected_at": "2026-12-08T17:05:16+08:00",
-    "recomputed_from": "2026-10-30",
+    "collected_at": "2026-12-15T11:57:14+08:00",
+    "recomputed_from": "2026-11-06",
     "stats": {
-      "calls": 35598,
-      "key1_calls": 4604,
-      "key2_calls": 8625,
-      "unattributed_calls": 22369,
-      "unattributed_after_ledger": 6479,
-      "fork_copies": 18930,
-      "ledger_lines": 12742,
+      "calls": 38131,
+      "key1_calls": 7341,
+      "key2_calls": 12567,
+      "unattributed_calls": 18223,
+      "unattributed_after_ledger": 6485,
+      "fork_copies": 16452,
+      "ledger_lines": 19641,
       "backfill_lines": 1597,
       "ledger_since": "2026-11-20T15:48:00+08:00",
-      "unmapped_models": [
-        "Gemini 4 Argon",
-        "Gemini 4 Carbon",
-        "Gemini 4 Hydrogen",
-        "Gemini 4 Neon",
-        "Kimi K3.1 Pro"
-      ],
       "kept_higher_dates": []
     },
     "daily": [
@@ -287,7 +280,7 @@
             "tokens": 2312424
           },
           {
-            "model": "ernie-5.5-flash-preview",
+            "model": "ERNIE-5.5-Flash-Preview",
             "raw_models": [
               "ERNIE-5.5-Flash-Preview"
             ],
@@ -671,7 +664,7 @@
         "tokens": 1121162869,
         "models": [
           {
-            "model": "minimax-m4",
+            "model": "MiniMax-M4",
             "raw_models": [
               "MiniMax-M4"
             ],
@@ -731,7 +724,7 @@
             "tokens": 63138331
           },
           {
-            "model": "ernie-5.5-flash-preview",
+            "model": "ERNIE-5.5-Flash-Preview",
             "raw_models": [
               "ERNIE-5.5-Flash-Preview"
             ],
@@ -746,32 +739,32 @@
       },
       {
         "date": "2026-12-08",
-        "requests": 1906,
-        "tokens": 694827109,
+        "requests": 3265,
+        "tokens": 1151366998,
         "models": [
           {
             "model": "Kimi K3.1 Pro",
             "raw_models": [
               "Kimi K3.1 Pro"
             ],
-            "requests": 784,
-            "input": 11824189,
-            "output": 809175,
-            "cache_read": 369784064,
-            "cache_write": 2738943,
-            "tokens": 385156371
+            "requests": 1510,
+            "input": 12833973,
+            "output": 1291194,
+            "cache_read": 644184064,
+            "cache_write": 19302649,
+            "tokens": 677611880
           },
           {
-            "model": "minimax-m4",
+            "model": "MiniMax-M4",
             "raw_models": [
               "MiniMax-M4"
             ],
-            "requests": 745,
-            "input": 4510551,
-            "output": 877443,
-            "cache_read": 235521504,
+            "requests": 1294,
+            "input": 14892818,
+            "output": 1218716,
+            "cache_read": 384573624,
             "cache_write": 0,
-            "tokens": 240909498
+            "tokens": 400685158
           },
           {
             "model": "gpt-6.2-astra",
@@ -790,24 +783,172 @@
             "raw_models": [
               "DeepSeek-V4.1-Flash"
             ],
-            "requests": 194,
-            "input": 1653560,
-            "output": 730517,
-            "cache_read": 20828672,
+            "requests": 244,
+            "input": 1798131,
+            "output": 790472,
+            "cache_read": 23741824,
             "cache_write": 0,
-            "tokens": 23212749
+            "tokens": 26330427
           },
           {
-            "model": "ernie-5.5-flash-preview",
+            "model": "ERNIE-5.5-Flash-Preview",
             "raw_models": [
               "ERNIE-5.5-Flash-Preview"
             ],
-            "requests": 43,
-            "input": 86433,
-            "output": 23242,
-            "cache_read": 1928448,
+            "requests": 77,
+            "input": 245833,
+            "output": 34980,
+            "cache_read": 2948352,
             "cache_write": 0,
-            "tokens": 2038123
+            "tokens": 3229165
+          }
+        ]
+      },
+      {
+        "date": "2026-12-09",
+        "requests": 2295,
+        "tokens": 625997114,
+        "models": [
+          {
+            "model": "Kimi K3.1 Pro",
+            "raw_models": [
+              "Kimi K3.1 Pro"
+            ],
+            "requests": 869,
+            "input": 130734,
+            "output": 727813,
+            "cache_read": 387457401,
+            "cache_write": 15857402,
+            "tokens": 404173350
+          },
+          {
+            "model": "deepseek-v4.1-flash-1017",
+            "raw_models": [
+              "DeepSeek-V4.1-Flash"
+            ],
+            "requests": 835,
+            "input": 2552064,
+            "output": 1100515,
+            "cache_read": 114997504,
+            "cache_write": 0,
+            "tokens": 118650083
+          },
+          {
+            "model": "MiniMax-M4",
+            "raw_models": [
+              "MiniMax-M4"
+            ],
+            "requests": 408,
+            "input": 16872661,
+            "output": 400624,
+            "cache_read": 73559230,
+            "cache_write": 0,
+            "tokens": 90832515
+          },
+          {
+            "model": "ERNIE-5.5-Flash-Preview",
+            "raw_models": [
+              "ERNIE-5.5-Flash-Preview"
+            ],
+            "requests": 183,
+            "input": 679414,
+            "output": 66232,
+            "cache_read": 11595520,
+            "cache_write": 0,
+            "tokens": 12341166
+          }
+        ]
+      },
+      {
+        "date": "2026-12-10",
+        "requests": 197,
+        "tokens": 28363505,
+        "models": [
+          {
+            "model": "MiniMax-M4",
+            "raw_models": [
+              "MiniMax-M4"
+            ],
+            "requests": 65,
+            "input": 11902815,
+            "output": 58660,
+            "cache_read": 10749968,
+            "cache_write": 0,
+            "tokens": 22711443
+          },
+          {
+            "model": "Gemini 4 Neon",
+            "raw_models": [
+              "Gemini 4 Neon"
+            ],
+            "requests": 122,
+            "input": 4727577,
+            "output": 253890,
+            "cache_read": 559892,
+            "cache_write": 0,
+            "tokens": 5541359
+          },
+          {
+            "model": "deepseek-v4.1-flash-1017",
+            "raw_models": [
+              "DeepSeek-V4.1-Flash"
+            ],
+            "requests": 10,
+            "input": 29733,
+            "output": 2250,
+            "cache_read": 78720,
+            "cache_write": 0,
+            "tokens": 110703
+          }
+        ]
+      },
+      {
+        "date": "2026-12-11",
+        "requests": 77,
+        "tokens": 5806090,
+        "models": [
+          {
+            "model": "MiniMax-M4",
+            "raw_models": [
+              "MiniMax-M4"
+            ],
+            "requests": 17,
+            "input": 426267,
+            "output": 23386,
+            "cache_read": 3629882,
+            "cache_write": 0,
+            "tokens": 4079535
+          },
+          {
+            "model": "deepseek-v4.1-flash-1017",
+            "raw_models": [
+              "DeepSeek-V4.1-Flash"
+            ],
+            "requests": 60,
+            "input": 190067,
+            "output": 19560,
+            "cache_read": 1516928,
+            "cache_write": 0,
+            "tokens": 1726555
+          }
+        ]
+      },
+      {
+        "date": "2026-12-14",
+        "requests": 14,
+        "tokens": 6326601,
+        "models": [
+          {
+            "model": "Kimi K3.1 Pro",
+            "raw_models": [
+              "Kimi K3.1 Pro"
+            ],
+            "requests": 14,
+            "input": 2711,
+            "output": 10162,
+            "cache_read": 5860096,
+            "cache_write": 453632,
+            "tokens": 6326601
           }
         ]
       }
@@ -816,7 +957,7 @@
   "model_breakdown_version": 5,
   "legacy_comate": {
     "available": true,
-    "session_files": 20,
+    "session_files": 21,
     "sessions_with_usage": 6,
     "message_count": 68,
     "total_tokens": 1931713,
