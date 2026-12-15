@@ -3,9 +3,9 @@
   "pricing_version": "2026-11-20.v1",
   "machine_id": "mac-m3-local",
   "hostname": "wpdeMacBook-Pro.local",
-  "collected_at": "2026-12-15T16:35:08+08:00",
-  "captured_at": "2026-12-15T16:35:08+08:00",
-  "snapshot_id": "mac-m3-local@2026-12-15T16:35:08+08:00",
+  "collected_at": "2026-12-16T07:33:09+08:00",
+  "captured_at": "2026-12-16T07:33:09+08:00",
+  "snapshot_id": "mac-m3-local@2026-12-16T07:33:09+08:00",
   "seeded_at": "2026-10-16T00:09:24+08:00",
   "seeded": true,
   "append_mode": true,
@@ -14,8 +14,8 @@
   "last_append_stats": {
     "frozen_kept": 9,
     "appended": 0,
-    "refreshed": 8,
-    "today_updated": 1,
+    "refreshed": 9,
+    "today_updated": 0,
     "skipped": 0,
     "regression_kept": 35,
     "regression_dates": [
@@ -63,16 +63,7 @@
       "2026-12-07:codex": "token_regression",
       "2026-12-08:codex": "token_regression"
     },
-    "pricing_changes": [
-      {
-        "date": "2026-12-15",
-        "tool": "codex",
-        "from": 1.7042745,
-        "to": 2.836462,
-        "pricing_version": "2026-11-20.v1",
-        "pricing_complete": false
-      }
-    ],
+    "pricing_changes": [],
     "pricing_regression_dates": []
   },
   "timezone": "Asia/Shanghai",
@@ -2173,16 +2164,16 @@
   ],
   "oneapi_key2": {
     "version": 1,
-    "collected_at": "2026-12-15T16:35:10+08:00",
-    "recomputed_from": "2026-11-06",
+    "collected_at": "2026-12-16T07:33:11+08:00",
+    "recomputed_from": "2026-11-07",
     "stats": {
-      "calls": 8292,
-      "key1_calls": 254,
-      "key2_calls": 7517,
+      "calls": 9364,
+      "key1_calls": 273,
+      "key2_calls": 8570,
       "unattributed_calls": 521,
       "unattributed_after_ledger": 7,
       "fork_copies": 1654,
-      "ledger_lines": 7593,
+      "ledger_lines": 8673,
       "backfill_lines": 436,
       "ledger_since": "2026-11-20T14:47:42+08:00",
       "kept_higher_dates": [
@@ -3146,20 +3137,20 @@
       },
       {
         "date": "2026-12-15",
-        "requests": 1641,
-        "tokens": 194460116,
+        "requests": 2683,
+        "tokens": 291622183,
         "models": [
           {
             "model": "deepseek-v4.1-flash-1017",
             "raw_models": [
               "DeepSeek-V4.1-Flash"
             ],
-            "requests": 1637,
-            "input": 6114303,
-            "output": 898570,
-            "cache_read": 187245568,
+            "requests": 2679,
+            "input": 9582346,
+            "output": 1454162,
+            "cache_read": 280384000,
             "cache_write": 0,
-            "tokens": 194258441
+            "tokens": 291420508
           },
           {
             "model": "MiniMax-M4",
@@ -3172,6 +3163,25 @@
             "cache_read": 77860,
             "cache_write": 0,
             "tokens": 201675
+          }
+        ]
+      },
+      {
+        "date": "2026-12-16",
+        "requests": 11,
+        "tokens": 1652569,
+        "models": [
+          {
+            "model": "deepseek-v4.1-flash-1017",
+            "raw_models": [
+              "DeepSeek-V4.1-Flash"
+            ],
+            "requests": 11,
+            "input": 24914,
+            "output": 5639,
+            "cache_read": 1622016,
+            "cache_write": 0,
+            "tokens": 1652569
           }
         ]
       }
