@@ -14,23 +14,13 @@ const publishSource = readFileSync(
   'utf8',
 )
 
-function dailyRow(date, tools, cache = {}) {
-  const [codex, claude, cursor, oneapi] = tools
+function dailyRow(date, values, cache = 0) {
   return {
     date,
-    codex_tokens: codex,
-    claude_tokens: claude,
-    cursor_tokens: cursor,
-    oneapi_tokens: oneapi,
-    total_tokens: codex + claude + cursor + oneapi,
-    codex_cache_read: 0,
-    claude_cache_create: 0,
-    claude_cache_read: 0,
-    cursor_cache_write: 0,
-    cursor_cache_read: 0,
-    oneapi_cache_read: 0,
-    oneapi_cache_write: 0,
-    ...cache,
+    models: ['Codex', 'Claude', 'Cursor', 'Gemini'].map((family, index) => ({
+      family, name: 'sample', tokens: values[index], cache: null,
+    })),
+    cache,
   }
 }
 
@@ -50,30 +40,9 @@ function generateCards(payload) {
 
 test('CLI generates fixed light and dark cards with recorded usage semantics', () => {
   const cards = generateCards({
-    daily: [
-      dailyRow(
-        '2026-01-01',
-        [40, 20, 10, 30],
-        {
-          codex_cache_read: 20,
-          claude_cache_create: 5,
-          claude_cache_read: 5,
-          cursor_cache_write: 2,
-          cursor_cache_read: 3,
-          oneapi_cache_read: 10,
-          oneapi_cache_write: 5,
-        },
-      ),
-      dailyRow(
-        '2026-01-08',
-        [100, 100, 100, 100],
-        {
-          codex_cache_read: 25,
-          claude_cache_read: 25,
-          cursor_cache_read: 25,
-          oneapi_cache_read: 25,
-        },
-      ),
+    days: [
+      dailyRow('2026-01-01', [40, 20, 10, 30], 50),
+      dailyRow('2026-01-08', [100, 100, 100, 100], 100),
     ],
   })
 
@@ -100,9 +69,59 @@ test('CLI generates fixed light and dark cards with recorded usage semantics', (
   }
 })
 
+test('families, model components and gateway amounts are never counted twice', () => {
+  const cards = generateCards({
+    days: [{
+      date: '2026-01-02',
+      cache: 45,
+      byFamilyCache: { Codex: 25, Cursor: 20 },
+      gateway: 500,
+      external: 100,
+      models: [
+        { family: 'Codex', name: 'local', tokens: 20, cache: 15 },
+        { family: 'Codex', name: 'gateway', tokens: 10, cache: 10, gatewayCache: 10 },
+        { family: 'Cursor', name: 'legacy', tokens: 20, cache: null },
+        { family: 'Gemini', name: 'neon', tokens: 30 },
+        { family: 'Future', name: 'other', tokens: 20 },
+        { family: 'Claude', name: 'residual', tokens: 0, cost: 7 },
+      ],
+    }],
+  })
+  try {
+    assert.match(cards.light, />100 recorded tokens</)
+    assert.match(cards.light, />45 cached context · 45\.0% of traffic</)
+    const segments = [...cards.light.matchAll(/height="([\d.]+)" fill="(#[a-f0-9]+)"\/>/g)]
+    assert.deepEqual(segments.map(([, height, color]) => [Number(height), color]), [
+      [25.8, '#2563eb'], [17.2, '#0d9488'], [43, '#7c3aed'],
+    ])
+    assert.doesNotMatch(cards.light, /Future|neon|residual/)
+  } finally {
+    cards.cleanup()
+  }
+})
+
+test('date boundaries and gaps reflect actual token-bearing weeks across years', () => {
+  const cards = generateCards({
+    days: [
+      dailyRow('2026-01-12', [1, 0, 0, 0]),
+      dailyRow('2025-12-01', [0, 0, 0, 0]),
+      dailyRow('2026-01-26', [0, 0, 0, 0]),
+      dailyRow('2025-12-29', [1, 0, 0, 0]),
+    ],
+  })
+  try {
+    assert.match(cards.light, />Dec 29, 2025 – Jan 12, 2026</)
+    const bars = [...cards.light.matchAll(/<rect x="([\d.]+)" [^>]*fill="#2563eb"/g)]
+    assert.equal(bars.length, 2)
+    assert.ok(Math.abs(Number(bars[1][1]) - Number(bars[0][1]) - 230 * 2 / 3) < 0.01)
+  } finally {
+    cards.cleanup()
+  }
+})
+
 test('Ledger identity and Skyline origin remain static, accessible, and self-contained', () => {
   const cards = generateCards({
-    daily: [dailyRow('2026-01-05', [10, 20, 30, 40])],
+    days: [dailyRow('2026-01-05', [10, 20, 30, 40])],
   })
 
   try {
@@ -135,7 +154,7 @@ test('Ledger identity and Skyline origin remain static, accessible, and self-con
 test('CLI output is deterministic and does not expose untrusted input text', () => {
   const payload = {
     name: 'AI <script>alert("unsafe")</script>',
-    daily: [
+    days: [
       dailyRow('2026-02-02', [10, 20, 30, 40]),
       dailyRow('2026-02-09"><script>alert(1)</script>', [1, 1, 1, 1]),
     ],
@@ -157,28 +176,23 @@ test('CLI output is deterministic and does not expose untrusted input text', () 
   }
 })
 
-test('production build regenerates cards and publisher treats both SVGs as generated artifacts', () => {
-  assert.match(packageJson.scripts.build, /^npm run generate:readme-cards/)
+test('CI builds the site while publishers only regenerate and stage data and cards', () => {
+  assert.match(packageJson.scripts.build, /\bnpm run generate:readme-cards\b/)
   assert.match(
     packageJson.scripts['generate:readme-cards'],
     /generate_readme_cards\.mjs/,
   )
-  assert.doesNotMatch(publishSource, /public\/ai-usage-card-\*\.svg/)
-  assert.ok(
-    publishSource.match(/public\/ai-usage-card-light\.svg/g)?.length >= 4,
-  )
-  assert.ok(
-    publishSource.match(/public\/ai-usage-card-dark\.svg/g)?.length >= 4,
-  )
+  assert.match(publishSource, /^\s*npm run generate:readme-cards$/m)
+  assert.doesNotMatch(publishSource, /\bnpm (?:ci|run build)\b|\bdocs\b|public\/ai-usage-card-\*\.svg/)
   assert.match(
     publishSource,
-    /git add -A --[\s\S]{0,160}public\/ai-usage-card-light\.svg[\s\S]{0,80}public\/ai-usage-card-dark\.svg/,
+    /git add -A -- public\/usage\.json public\/machines[\s\\]+public\/ai-usage-card-light\.svg public\/ai-usage-card-dark\.svg/,
   )
 })
 
 test('weekly skyline remains inside the fixed card after years of history', () => {
   const start = Date.UTC(2022, 0, 3)
-  const daily = Array.from({ length: 200 }, (_, index) =>
+  const days = Array.from({ length: 200 }, (_, index) =>
     dailyRow(
       new Date(start + index * 7 * 24 * 60 * 60 * 1000)
         .toISOString()
@@ -186,7 +200,7 @@ test('weekly skyline remains inside the fixed card after years of history', () =
       [index + 1, 2, 3, 4],
     ),
   )
-  const cards = generateCards({ daily })
+  const cards = generateCards({ days })
 
   try {
     const chartSegments = [
@@ -205,7 +219,7 @@ test('weekly skyline remains inside the fixed card after years of history', () =
 })
 
 test('empty history produces an honest zero-value card', () => {
-  const cards = generateCards({ daily: [] })
+  const cards = generateCards({ days: [] })
 
   try {
     for (const svg of [cards.light, cards.dark]) {

@@ -6,26 +6,12 @@ const CARD_WIDTH = 560
 const CARD_HEIGHT = 160
 const DAY_MS = 24 * 60 * 60 * 1000
 
+// Keep the small card's four series. All remaining families share one band.
 const TOOLS = [
-  { id: 'codex', label: 'Codex', key: 'codex_tokens', color: '#2563eb' },
-  {
-    id: 'claude',
-    label: 'Claude Code',
-    key: 'claude_tokens',
-    color: '#c2410c',
-  },
-  { id: 'cursor', label: 'Cursor', key: 'cursor_tokens', color: '#0d9488' },
-  { id: 'oneapi', label: 'One API', key: 'oneapi_tokens', color: '#7c3aed' },
-]
-
-const CACHE_KEYS = [
-  'codex_cache_read',
-  'claude_cache_create',
-  'claude_cache_read',
-  'cursor_cache_write',
-  'cursor_cache_read',
-  'oneapi_cache_read',
-  'oneapi_cache_write',
+  { label: 'Codex', color: '#2563eb' },
+  { label: 'Claude', color: '#c2410c' },
+  { label: 'Cursor', color: '#0d9488' },
+  { label: 'One API', color: '#7c3aed' },
 ]
 
 const THEMES = {
@@ -67,23 +53,24 @@ function parsedDate(value) {
   return canonical === value ? timestamp : null
 }
 
-function normalizedRows(daily) {
-  if (!Array.isArray(daily)) return []
-  return daily
+function normalizedRows(days) {
+  if (!Array.isArray(days)) throw new Error('Expected usage.json days array')
+  return days
     .flatMap((row) => {
       const timestamp = parsedDate(row?.date)
       if (timestamp === null) return []
-      const tools = TOOLS.map((tool) => tokenValue(row[tool.key]))
+      const tools = TOOLS.map(() => 0)
+      for (const model of row.models) {
+        const index = TOOLS.findIndex((tool) => tool.label === model.family)
+        tools[index < 0 ? TOOLS.length - 1 : index] += tokenValue(model.tokens)
+      }
       return [
         {
-          date: row.date,
           timestamp,
           tools,
           total: tools.reduce((sum, value) => sum + value, 0),
-          cache: CACHE_KEYS.reduce(
-            (sum, key) => sum + tokenValue(row[key]),
-            0,
-          ),
+          // The daily cache also covers older rows lacking model components.
+          cache: tokenValue(row.cache),
         },
       ]
     })
@@ -138,6 +125,7 @@ function mondayFor(timestamp) {
 function weeklyTotals(rows) {
   const weeks = new Map()
   for (const row of rows) {
+    if (!row.total) continue
     const monday = mondayFor(row.timestamp)
     const values = weeks.get(monday) ?? TOOLS.map(() => 0)
     row.tools.forEach((value, index) => {
@@ -155,22 +143,25 @@ function chartMarkup(weeks, theme) {
   const top = 40
   const width = 230
   const height = 86
-  const step = weeks.length ? width / weeks.length : width
-  const gap = weeks.length > 1 ? Math.min(1.5, step * 0.18) : 0
-  const barWidth = Math.max(0.1, step - gap)
+  const weekIndex = (week) => (week.monday - weeks[0].monday) / (7 * DAY_MS)
+  const count = weeks.length ? weekIndex(weeks.at(-1)) + 1 : 1
+  const step = width / count
+  const gap = count > 1 ? Math.min(1.5, step * 0.18) : 0
+  const barWidth = step - gap
   const maximum = Math.max(
     1,
     ...weeks.map((week) => week.tools.reduce((sum, value) => sum + value, 0)),
   )
   const bars = weeks
-    .flatMap((week, weekIndex) => {
+    .flatMap((week) => {
+      const left = x + weekIndex(week) * step + gap / 2
       let bottom = top + height
       return week.tools.flatMap((value, toolIndex) => {
         if (!value) return []
         const segmentHeight = (value / maximum) * height
         bottom -= segmentHeight
         return [
-          `<rect x="${(x + weekIndex * step + gap / 2).toFixed(2)}" y="${bottom.toFixed(2)}" width="${barWidth.toFixed(2)}" height="${segmentHeight.toFixed(2)}" fill="${TOOLS[toolIndex].color}"/>`,
+          `<rect x="${left.toFixed(2)}" y="${bottom.toFixed(2)}" width="${barWidth.toFixed(2)}" height="${segmentHeight.toFixed(2)}" fill="${TOOLS[toolIndex].color}"/>`,
         ]
       })
     })
@@ -234,7 +225,7 @@ function main() {
   const inputPath = resolve(process.argv[2] ?? join(projectRoot, 'public', 'usage.json'))
   const outputDirectory = resolve(process.argv[3] ?? join(projectRoot, 'public'))
   const payload = JSON.parse(readFileSync(inputPath, 'utf8'))
-  const rows = normalizedRows(payload.daily)
+  const rows = normalizedRows(payload.days)
 
   mkdirSync(outputDirectory, { recursive: true })
   for (const mode of Object.keys(THEMES)) {

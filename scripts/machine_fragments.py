@@ -396,7 +396,12 @@ def backfill_merged_usage_codex_cache_daily(
     usage_daily: list[dict[str, Any]],
     fragments: list[dict[str, Any]],
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """Update only merged codex_cache_read values from machine fragments."""
+    """Recompute the Codex and day cache totals without changing model rows.
+
+    Machine fragments contain only local Codex cache. The merged models can
+    include gateway traffic under those same IDs, so add only their separately
+    recorded gateway cache, never their entire cache a second time.
+    """
     cache_by_date: dict[str, int] = {}
     active_dates: set[str] = set()
     for fragment in fragments:
@@ -450,16 +455,27 @@ def backfill_merged_usage_codex_cache_daily(
         if date_key not in cache_by_date:
             rows.append(row)
             continue
-        current = strict_nonnegative_int(
-            row.get("codex_cache_read", 0), "codex_cache_read", date_key
-        )
+        family_cache = row.get("byFamilyCache")
+        models = row.get("models")
+        if not isinstance(family_cache, dict) or not isinstance(models, list):
+            raise ValueError(f"merged usage missing byFamilyCache or models for {date_key}")
+        current = strict_nonnegative_int(family_cache.get("Codex", 0), "byFamilyCache.Codex", date_key)
+        total_cache = strict_nonnegative_int(row.get("cache"), "cache", date_key)
+        if current > total_cache:
+            raise ValueError(f"Codex cache exceeds day cache for {date_key}")
         merged = cache_by_date[date_key]
+        for model in models:
+            if not isinstance(model, dict):
+                raise ValueError(f"invalid merged model for {date_key}")
+            if model.get("family") == "Codex":
+                merged += strict_nonnegative_int(model.get("gatewayCache", 0), "gatewayCache", date_key)
         cache_before += current
         cache_after += merged
         if current == merged:
             unchanged_days += 1
         else:
-            row["codex_cache_read"] = merged
+            row["byFamilyCache"] = {**family_cache, "Codex": merged}
+            row["cache"] = total_cache - current + merged
             updated_days += 1
         rows.append(row)
 

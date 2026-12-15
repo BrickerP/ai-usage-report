@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 #
 # Collect local AI usage → public/machines/<id>.json → merge public/usage.json
-# → build editorial Svelte site → publish to GitHub Pages (docs/).
+# → refresh README cards → push data. GitHub Actions builds and deploys Pages.
 #
 # Usage (from repo root):
 #   export AI_USAGE_MACHINE_ID=mac-home   # unique per Mac
 #   bash scripts/publish.sh
-#   bash scripts/publish.sh --skip-collect   # rebuild UI only
-#   bash scripts/publish.sh --skip-push      # local build only
+#   bash scripts/publish.sh --skip-collect   # regenerate cards from published data
+#   bash scripts/publish.sh --skip-push      # refresh locally without committing
 #   bash scripts/publish.sh --backfill-codex-cache  # one-time safe migration
 #
 set -euo pipefail
@@ -115,7 +115,7 @@ require_backfill_at_remote_tip() {
 
 is_generated_report_path() {
   case "$1" in
-    public/usage.json|public/ai-usage-card-light.svg|public/ai-usage-card-dark.svg|docs/*|public/machines/*)
+    public/usage.json|public/ai-usage-card-light.svg|public/ai-usage-card-dark.svg|public/machines/*)
       return 0
       ;;
     *)
@@ -231,9 +231,6 @@ reset_generated_paths_to_head() {
   done
   if git ls-files -- "public/machines/" | grep -q .; then
     git restore --source=HEAD --staged --worktree -- public/machines || return 1
-  fi
-  if git ls-files -- "docs/" | grep -q .; then
-    git restore --source=HEAD --staged --worktree -- docs || return 1
   fi
 }
 
@@ -574,7 +571,7 @@ pull_latest() {
       break
     fi
     if [ -d "$ROOT/.git/rebase-merge" ] || [ -d "$ROOT/.git/rebase-apply" ]; then
-      log "rebase stopped; resolving generated usage/docs conflicts"
+      log "rebase stopped; resolving generated report conflicts"
       if resolve_generated_rebase_conflicts "$remote_tip"; then
         break
       fi
@@ -774,27 +771,21 @@ remerge_usage() {
     "${extra_args[@]:+${extra_args[@]}}"
 }
 
-build_site() {
-  # Every publisher may carry node_modules from a different application revision.
-  # Install exactly from package-lock.json before building so a framework or
-  # dependency change cannot reuse a stale tree from another Mac.
-  log "npm ci"
-  npm ci
-  log "building site → docs/"
-  npm run build
+generate_readme_cards() {
+  log "refreshing README cards"
+  npm run generate:readme-cards
+}
+
+stage_report() {
+  git add -A -- public/usage.json public/machines \
+    public/ai-usage-card-light.svg public/ai-usage-card-dark.svg || \
+    die "could not stage required report artifacts"
 }
 
 stage_and_commit() {
   local msg="$1"
   ensure_on_publish_branch
-  git add -A -- public/usage.json public/machines docs || \
-    die "could not stage required report artifacts"
-  local card
-  for card in public/ai-usage-card-light.svg public/ai-usage-card-dark.svg; do
-    if [[ -e "$card" ]] || git ls-files --error-unmatch -- "$card" >/dev/null 2>&1; then
-      git add -A -- "$card" || die "could not stage README card: $card"
-    fi
-  done
+  stage_report
   if git diff --staged --quiet; then
     log "nothing to commit"
     return 1
@@ -824,13 +815,10 @@ validate_unpublished_paths() {
       "$commit" >/dev/null || \
       die "could not inspect unpublished commit $commit"
     while IFS= read -r -d '' path; do
-      case "$path" in
-        public/usage.json|public/machines/*|public/ai-usage-card-light.svg|public/ai-usage-card-dark.svg|docs/*) ;;
-        *)
-          log "ERROR: refusing to push unpublished non-report path: $path"
-          invalid=1
-          ;;
-      esac
+      if ! is_generated_report_path "$path"; then
+        log "ERROR: refusing to push unpublished non-report path: $path"
+        invalid=1
+      fi
     done < <(
       git diff-tree --root -m --no-commit-id --name-only --no-renames -r -z \
         "$commit"
@@ -868,7 +856,7 @@ reconcile_backfill_push() {
 
     while IFS= read -r path; do
       case "$path" in
-        public/usage.json|public/ai-usage-card-light.svg|public/ai-usage-card-dark.svg|docs/*) ;;
+        public/usage.json|public/ai-usage-card-light.svg|public/ai-usage-card-dark.svg) ;;
         *)
           log "ERROR: refusing to auto-resolve unexpected conflict: $path"
           unexpected=1
@@ -900,32 +888,13 @@ reconcile_backfill_push() {
     }
   fi
 
-  # Discard every stale aggregate/build artifact from the local migration commit.
-  # The machine-specific fragment remains, then the aggregate and site are regenerated
-  # from the newly fetched set of fragments.
-  git restore --source="$remote_tip" --staged --worktree -- \
-    public/usage.json docs || \
-    die "could not restore remote aggregate/build artifacts"
-  local card
-  for card in public/ai-usage-card-light.svg public/ai-usage-card-dark.svg; do
-    if git cat-file -e "${remote_tip}:${card}" 2>/dev/null; then
-      git restore --source="$remote_tip" --staged --worktree -- "$card" || \
-        die "could not restore remote README card: $card"
-    else
-      git rm -f --ignore-unmatch -- "$card" >/dev/null || \
-        die "could not clear remote-absent README card: $card"
-      rm -f -- "$card"
-    fi
-  done
+  # Keep the machine fragment and apply its cache to the latest aggregate.
+  # The card generator always rewrites both SVGs from that result.
+  git restore --source="$remote_tip" --staged --worktree -- public/usage.json || \
+    die "could not restore remote aggregate"
   backfill_codex_cache
-  build_site
-  git add public/usage.json public/machines docs || \
-    die "could not stage reconciled report artifacts"
-  for card in public/ai-usage-card-light.svg public/ai-usage-card-dark.svg; do
-    if [[ -e "$card" ]] || git ls-files --error-unmatch -- "$card" >/dev/null 2>&1; then
-      git add -A -- "$card" || die "could not stage reconciled README card: $card"
-    fi
-  done
+  generate_readme_cards
+  stage_report
   if ! git diff --staged --quiet; then
     git -c user.email="${GH_PUBLISH_ACCOUNT}@users.noreply.github.com" \
       -c user.name="$GH_PUBLISH_ACCOUNT" \
@@ -952,19 +921,15 @@ push_with_remmerge() {
       ((attempt += 1))
       continue
     fi
-    log "WARN: push rejected or failed; pull + reconcile + rebuild"
+    log "WARN: push rejected or failed; pull, reconcile and refresh cards"
     pull_latest
     if (( SKIP_COLLECT == 0 )); then
-      if (( BACKFILL_CODEX_CACHE == 1 )); then
-        backfill_codex_cache
-      else
-        # The retry pull may contain a newer account snapshot, so collect again.
-        ONEAPI_CACHE_READY_PATH=""
-        collect_oneapi_cache
-        remerge_usage
-      fi
+      # The retry pull may contain a newer account snapshot, so collect again.
+      ONEAPI_CACHE_READY_PATH=""
+      collect_oneapi_cache
+      remerge_usage
     fi
-    build_site
+    generate_readme_cards
     stage_and_commit "Refresh usage report merge-retry $(date -u '+%Y-%m-%dT%H:%MZ')" || true
     ((attempt += 1))
   done
@@ -995,7 +960,7 @@ fi
 
 if (( SKIP_PUSH == 0 )); then
   # Preserve the network-independent local snapshot, then fail before any Git
-  # synchronization, build, or commit if publication credentials are invalid.
+  # synchronization, card generation, or commit if publication credentials are invalid.
   require_publish_auth
 fi
 
@@ -1020,10 +985,10 @@ else
   [ -f "$ROOT/public/usage.json" ] || die "public/usage.json missing; run without --skip-collect"
 fi
 
-build_site
+generate_readme_cards
 
 if (( SKIP_PUSH == 1 )); then
-  log "skip push (--skip-push); open docs/index.html via: npm run preview"
+  log "skip push (--skip-push); data and README cards refreshed locally"
   log "=== publish OK (local only) ==="
   exit 0
 fi

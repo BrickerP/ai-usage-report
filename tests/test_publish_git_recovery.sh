@@ -16,15 +16,15 @@ setup_git_identity() {
 
 init_report_repo() {
   local dir="$1"
-  mkdir -p "$dir/public/machines" "$dir/docs" "$dir/scripts"
+  mkdir -p "$dir/public/machines" "$dir/scripts"
   printf '{"v":1}\n' > "$dir/public/machines/mac.json"
-  printf '{"generated_at":"2026-08-22T00:00:00+08:00"}\n' > "$dir/public/usage.json"
-  printf '# docs\n' > "$dir/docs/index.html"
+  printf '{"generatedAt":"2026-08-22T00:00:00+08:00","days":[]}\n' > "$dir/public/usage.json"
+  cp "$PUBLISH_SH" "$dir/scripts/publish.sh"
   printf 'base\n' > "$dir/scripts/keep.txt"
   git -C "$dir" init -q -b main
   git -C "$dir" config user.name "ai-usage-test"
   git -C "$dir" config user.email "ai-usage-test@example.com"
-  git -C "$dir" add public docs scripts
+  git -C "$dir" add public scripts
   git -C "$dir" commit -qm "seed"
 }
 
@@ -119,7 +119,7 @@ git -C "$repo" push -q origin main
 # remote advances usage.json
 work="$TMP/origin-work"
 git clone -q -b main "$origin" "$work"
-printf '{"generated_at":"2026-08-24T00:00:00+08:00","from":"remote"}\n' > "$work/public/usage.json"
+printf '{"generatedAt":"2026-08-24T00:00:00+08:00","days":[],"from":"remote"}\n' > "$work/public/usage.json"
 printf '{"v":1,"collected_at":"2026-08-23T00:00:00+00:00"}\n' > "$work/public/machines/mac.json"
 git -C "$work" add public/usage.json public/machines/mac.json
 git -C "$work" -c user.name=ai-usage-test -c user.email=ai-usage-test@example.com commit -qm "remote usage"
@@ -149,24 +149,25 @@ assert usage["from"]=="remote", usage
 PY
 pass "pull_latest restores local machine fragment after remote pull"
 
-# --- build_site replaces stale dependencies even when node_modules exists ---
-repo="$TMP/build-dependencies"
-mkdir -p "$repo/node_modules" "$repo/docs"
-printf 'stale-react-tree\n' > "$repo/node_modules/.framework"
-events="$repo/npm-events.log"
-(
-  cd "$repo"
-  source_publish_lib
-  ROOT="$repo"
-  npm() {
-    printf '%s\n' "$*" >> "$events"
-    [[ "$*" == "ci" || "$*" == "run build" ]]
-  }
-  build_site
-)
-[[ "$(sed -n '1p' "$events")" == "ci" ]] || fail "build_site did not install locked dependencies first"
-[[ "$(sed -n '2p' "$events")" == "run build" ]] || fail "build_site did not build after npm ci"
-[[ "$(wc -l < "$events" | tr -d ' ')" == "2" ]] || fail "build_site invoked unexpected npm commands"
-pass "build_site runs npm ci before every editorial Svelte build"
+# --- A local card refresh needs only a checkout and the published ledger. ---
+repo="$TMP/cards"
+git clone -q -b main "$origin" "$repo"
+head_before="$(git -C "$repo" rev-parse HEAD)"
+export TEST_NPM_CALLS="$TMP/npm-events.log"
+cat > "$TMP/cards-env.sh" <<'SH'
+npm() {
+  printf '%s\n' "$*" >> "$TEST_NPM_CALLS"
+  [[ "$*" == "run generate:readme-cards" ]] || return 99
+  for theme in light dark; do
+    printf '<svg/>\n' > "public/ai-usage-card-$theme.svg"
+  done
+}
+SH
+BASH_ENV="$TMP/cards-env.sh" bash "$repo/scripts/publish.sh" --skip-collect --skip-push
+[[ "$(cat "$TEST_NPM_CALLS")" == "run generate:readme-cards" ]] || fail "unexpected publisher npm calls"
+[[ ! -e "$repo/docs" && ! -e "$repo/node_modules" ]] || fail "publisher created a frontend build"
+[[ -s "$repo/public/ai-usage-card-dark.svg" && -s "$repo/public/ai-usage-card-light.svg" ]] || fail "missing cards"
+[[ "$(git -C "$repo" rev-parse HEAD)" == "$head_before" ]] || fail "skip-push created a commit"
+pass "skip-collect and skip-push only refresh local cards"
 
 printf 'All publish git recovery tests passed.\n'
