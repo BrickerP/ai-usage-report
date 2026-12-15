@@ -63,6 +63,9 @@ h1 {
   font-size: 11px;
   color: var(--dim);
 }
+.stamp.stale {
+  color: var(--red);
+}
 .stamp.stale:before {
   background: var(--red);
 }
@@ -743,7 +746,6 @@ h1 {
     min-height: 44px;
   }
   .pub .stamp.stale {
-    color: var(--red);
     font-size: 11px;
     gap: 5px;
   }
