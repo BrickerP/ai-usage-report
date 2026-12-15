@@ -8,7 +8,10 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "src" / "ledger"
-SCRIPTS = ("start", "core", "scope", "chart", "rank", "selector", "records", "events")
+SCRIPTS = (
+    "theme", "start", "core", "scope", "pattern", "components",
+    "chart", "rank", "selector", "records", "events",
+)
 
 
 def render_html(ledger: dict | None = None) -> str:

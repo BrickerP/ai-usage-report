@@ -153,7 +153,7 @@
   // A positive subtotal can be compared even when some calls lack a rate.
   // An unpriced-only period has no dollar baseline, unlike a measured zero.
   const knownCost = (usage) => usage.unpriced && !usage.cost ? null : usage.cost
-  function delta(n, old, pp = false, partial = false) {
+  function delta(n, old, pp = false, partial = false, showMark = true) {
     if (n == null || old == null) return '<span class="delta">—</span>'
     const change = (pp ? n - old : old ? n / old - 1 : 0) * 100
     const flat = Math.abs(change) < 0.05
@@ -167,7 +167,7 @@
     }
     if (partial)
       title = 'Partial cost · known amounts only · ' + money(n) + ' vs ' + money(old)
-    const mark = partial ? '<sup class="hot" aria-label="Partial cost">*</sup>' : ''
+    const mark = partial && showMark ? '<sup class="hot" aria-label="Partial cost">*</sup>' : ''
     const arrow = flat ? '' : icon(change > 0 ? 'up' : 'fall')
     return `<span class="delta ${direction}"${title ? ' title="' + title + '"' : ''}>${arrow}${value}${mark}</span>`
   }

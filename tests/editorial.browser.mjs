@@ -339,7 +339,8 @@ test('partial costs use the same matched-day subtotal for the KPI and ranking', 
   assert.match(await change.getAttribute('title'), /Partial cost.*356\.00.*178\.00/)
   await codex.click()
   const kpi = page.locator('#metrics .metric').nth(1).locator('.delta')
-  assert.match(await kpi.innerText(), /100\.0%\s*\*/)
+  assert.equal(await kpi.innerText(), '100.0%')
+  assert.equal(await page.locator('#metrics .metric').nth(1).locator('sup').count(), 1)
   assert.equal(await kpi.getAttribute('title'), await page.locator('#rank .row .delta').getAttribute('title'))
 })
 
@@ -356,6 +357,17 @@ test('a retained source is marked on affected rows and the warning follows the s
   assert.doesNotMatch(await notice.innerText(), /through/i)
   const badge = page.locator('#rank .row').filter({ hasText: 'Cursor' }).locator('.retained')
   assert.match(await badge.getAttribute('title'), /Retained last good data/)
+  await badge.click()
+  assert.equal(view(page).get('family'), 'Cursor')
+  assert.match(await notice.innerText(), /Retained data.*comparisons paused/i)
+  assert.equal(await page.locator('#rank .retained, #rank .delta, #metrics .delta').count(), 0)
+  assert.doesNotMatch(await page.locator('#rank').innerText(), /New|Retained/)
+  await page.locator('#rank .row').first().click()
+  assert.equal(view(page).get('model'), 'unknown-cache')
+  assert.equal(await page.locator('#rank .retained, #metrics .delta').count(), 0)
+  await page.locator('#clear').click()
+  await page.locator('#clear').click()
+  assert.equal(await page.locator('#rank .retained').count(), 1)
   await page.setViewportSize(mobile)
   await noOverflow(page)
   await page.locator('[data-period="30"]').click()
@@ -364,6 +376,48 @@ test('a retained source is marked on affected rows and the warning follows the s
   await page.locator('[data-period="90"]').click()
   await page.locator('#legend button').filter({ hasText: 'Gemini' }).click()
   assert.doesNotMatch(await notice.textContent(), /Cursor/)
+})
+
+test('usage details show model-level cache splits and reasoning within output', async page => {
+  const data = structuredClone(fixture)
+  for (const row of data.days) {
+    const model = row.models[0]
+    Object.assign(model, {
+      input: model.tokens - model.cache - 80, output: 80, reasoning: 30,
+      cacheRead: model.cache - 100, cacheWrite: 100,
+    })
+  }
+  await open(page, '#p=7&family=Codex&model=astra&day=' + end, data)
+  const details = page.locator('#usage-details')
+  assert.equal(await details.getAttribute('open'), null)
+  await details.locator('summary').click()
+  assert.match(await page.locator('#pattern-note').innerText(), /Marathon.*7 of 7 days/)
+  const fields = page.locator('#composition dd')
+  assert.deepEqual(await fields.allTextContents(), ['3.64K', '3.5K', '700', '560', '210'])
+  const daily = await page.locator('#dayValues').innerText()
+  assert.match(daily, /Cache read\s*500/)
+  assert.match(daily, /Cache write\s*100/)
+  assert.match(daily, /Reasoning\s*30/)
+  await metric(page, 0, 8400)
+  await page.locator('[data-period="90"]').click()
+  assert.match(await page.locator('#pattern-note').innerText(), /1 of 90 days has no record/)
+})
+
+test('theme follows the system, supports manual overrides and persists on reload', async page => {
+  await page.emulateMedia({colorScheme: 'dark'})
+  await page.setViewportSize(mobile)
+  await open(page)
+  const root = page.locator('html')
+  const theme = page.getByRole('combobox', {name: 'Color theme'})
+  assert.equal(await root.getAttribute('data-theme'), 'dark')
+  await noOverflow(page)
+  await theme.selectOption('light')
+  assert.equal(await root.getAttribute('data-theme'), 'light')
+  await page.reload()
+  await page.locator('#metrics .value').first().waitFor()
+  assert.equal(await root.getAttribute('data-theme'), 'light')
+  await theme.selectOption('system')
+  assert.equal(await root.getAttribute('data-theme'), 'dark')
 })
 
 test('daily records paginate calendar dates and export all matches including missing dates', async page => {
@@ -401,6 +455,7 @@ test('daily records paginate calendar dates and export all matches including mis
 
 test('downloaded HTML restores the selected model and works without a server', async page => {
   await open(page, '#p=30&family=Gemini&model=gemini-4-neon&by=cost&day=' + end)
+  await page.getByRole('combobox', {name: 'Color theme'}).selectOption('dark')
   await page.locator('header [data-action=export]').click()
   const file = await download(page, page.locator('#download-html'), 'html')
   const requests = []
@@ -412,6 +467,8 @@ test('downloaded HTML restores the selected model and works without a server', a
   await page.goto(pathToFileURL(file).href)
   await page.locator('#inspectDate').waitFor()
   assert.equal(await page.locator('#ledger-loader').count(), 0)
+  assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark')
+  assert.equal(await page.locator('#theme').inputValue(), 'dark')
   assert.match(await page.locator('#pick').innerText(), /Gemini 4 Neon/)
   await metric(page, 0, 29 * 400)
   // An explicit link overrides the archived view, without changing the file.

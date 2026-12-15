@@ -250,6 +250,8 @@ class HistoricalCacheBackfillTests(unittest.TestCase):
             {
                 "date": "2026-07-19",
                 "cache": 91,
+                "cacheRead": 82,
+                "cacheWrite": 9,
                 "byFamilyCache": {"Codex": 61, "Cursor": 30},
                 "models": [
                     {"family": "Codex", "name": "shared", "tokens": 330, "cache": 200, "gatewayCache": 20},
@@ -290,6 +292,7 @@ class HistoricalCacheBackfillTests(unittest.TestCase):
         expected = copy.deepcopy(before)
         expected[0]["byFamilyCache"]["Codex"] = 205
         expected[0]["cache"] = 235
+        expected[0]["cacheRead"] = 226
         self.assertEqual(updated, expected)
         self.assertEqual(stats["updated_days"], 1)
         self.assertEqual(stats["cache_tokens_added"], 144)

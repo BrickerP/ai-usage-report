@@ -7,6 +7,7 @@
     modal.scrollTop = 0
   }
   function comparisonNote() {
+    if (delayedScope()) return 'Comparisons are paused because this source has not refreshed successfully.'
     if (!priorOK()) return 'There is no complete preceding date range for comparison.'
     return `We compare ${paired.length} matching dates against ${periodText(priorStart, priorEnd)}. A missing date removes its counterpart from the comparison.${partialDay(state.end) ? ' The latest date is still in progress.' : ''}`
   }
@@ -26,8 +27,8 @@
  ${names.length ? `<p class="hot">* Incomplete pricing for ${names.map(esc).join(', ')}. Calls without a price still count toward tokens.</p>` : ''}
  <h3>One API quota · CNY</h3><p>Only traffic routed through One API counts here. The main account reports metered quota. Additional keys use observed rates for the same model. Repricing a rolling window can lower the estimate even as usage grows. These amounts overlap with the estimate above.</p>
  ${a.amt == null && a.other == null ? '<p>No gateway rows for this selection.</p>' : `<div class="flex"><span>Main account</span><b>${money(a.amt, '¥')}</b></div><div class="flex"><span>Other keys · estimated</span><b>${money(a.other, '¥')}</b></div><div class="flex"><span>Combined known estimate</span><b>${money((a.amt || 0) + (a.other || 0), '¥')}</b></div><p>${gatewayNote()} One yuan equals 250,000 units of quota. Unpriced external calls are excluded.</p>`}
- <h3>Coverage and changes</h3><p>${comparisonNote()} Changes marked * compare known amounts only. A missing price for an entire period prevents a cost comparison. Daily averages use recorded dates only. Weeks begin on Monday. Week and month totals stay within your selected dates.</p>
- <h3>Cache share</h3><p>Cache reads and writes divided by total tokens for the selected scope. A dash means the data lacks a complete breakdown or the token total is zero.</p>`,
+ <h3>Coverage and changes</h3><p>${comparisonNote()} An asterisk marks incomplete pricing. Comparisons use only known amounts. A missing price for an entire period prevents a cost comparison. Daily averages use recorded dates only. Weeks begin on Monday. Week and month totals stay within your selected dates.</p>
+ <h3>Cache share</h3><p>Cache reads and writes divided by total tokens for the selected scope. Reasoning is already included in output. A dash means the data lacks a complete breakdown or the token total is zero.</p>`,
     )
   }
   function gatewayNote() {

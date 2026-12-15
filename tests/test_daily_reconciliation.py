@@ -647,9 +647,11 @@ class CursorReconciliationTests(unittest.TestCase):
                 return {
                     "date": stamp,
                     "byFamilyCache": {"Cursor": 0},
+                    "byFamilyCacheWrite": {"Cursor": 0},
                     "cache": 0,
                     "models": [{"name": "Legacy unknown", "family": "Cursor", "tokens": tokens,
                                 "cost": cost, "cache": None, "input": None, "output": None,
+                                "cacheRead": None, "cacheWrite": None, "reasoning": None,
                                 "gateway": None, "external": None, "unpriced": False}] if tokens else [],
                     "cursor": {"input": tokens, "output": 0, "cacheWrite": 0,
                                "snapshotComplete": bool(tokens), "pricingComplete": True,

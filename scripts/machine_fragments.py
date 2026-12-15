@@ -476,6 +476,12 @@ def backfill_merged_usage_codex_cache_daily(
         else:
             row["byFamilyCache"] = {**family_cache, "Codex": merged}
             row["cache"] = total_cache - current + merged
+            if row.get("cacheRead") is not None:
+                row["cacheRead"] = row["cache"] - strict_nonnegative_int(
+                    row.get("cacheWrite"), "cacheWrite", date_key
+                )
+                if row["cacheRead"] < 0:
+                    raise ValueError(f"cache writes exceed day cache for {date_key}")
             updated_days += 1
         rows.append(row)
 
@@ -1152,11 +1158,16 @@ def merge_local_fragments(
                             "cache_read",
                             "cache_write",
                             "cache_create",
-                            "reasoning",
                         ):
                             acc[field] = safe_int(acc.get(field)) + safe_int(
                                 model.get(field)
                             )
+                        if model.get("reasoning") is not None:
+                            acc["reasoning"] = safe_int(acc.get("reasoning")) + safe_int(model["reasoning"])
+                        if model.get("reasoning_partial") or (
+                            model.get("reasoning") is None and model.get("output")
+                        ):
+                            acc["reasoning_partial"] = True
                     raw_models = model.get("raw_models")
                     if isinstance(raw_models, list):
                         for raw_name in raw_models:

@@ -183,8 +183,11 @@
       }
     }
   }
+  function delayedScope() {
+    return state.family && affected.some(scopeAffected)
+  }
   function priorOK() {
-    return paired.length > 0 && paired.length === current.length && priorStart >= first
+    return !delayedScope() && paired.length > 0 && paired.length === current.length && priorStart >= first
   }
   function dayCount() {
     return current.length === dates.length
@@ -196,6 +199,7 @@
       old = total(pairPrev),
       main = account(current),
       len = dates.length
+    const incompletePrice = now.unpriced || (priorOK() && old.unpriced)
     const compare = (n, p, pp, what, fallback) => {
       if (!priorOK()) return fallback
       if (n == null) return 'No rates available'
@@ -208,7 +212,7 @@
         ' matched days in ' +
         periodText(priorStart, priorEnd) +
         '">' +
-        delta(n, p, pp, what === 'cost' && (now.unpriced || old.unpriced)) +
+        delta(n, p, pp, what === 'cost' && (now.unpriced || old.unpriced), false) +
         '<span class="secondary">vs ' +
         before +
         '</span></span>'
@@ -250,7 +254,8 @@
           ? '—'
           : knownCost(now) == null
             ? '<small>Unpriced</small>'
-            : styleMoney(now.cost) + (now.unpriced ? '<sup class="star">*</sup>' : ''),
+            : styleMoney(now.cost) +
+              (incompletePrice ? '<sup class="star" title="Partial cost · known amounts only" aria-label="Partial cost">*</sup>' : ''),
         !t
           ? 'No records'
           : compare(knownCost(now), knownCost(old), false, 'cost',
@@ -312,7 +317,7 @@
     document.querySelector('[data-action=next]').disabled = last === state.end
     $('backrange').hidden = !backRange
     $('note').textContent =
-      (now.unpriced ? '* Some usage is unpriced  ·  ' : '') +
+      (incompletePrice ? '* Some usage is unpriced  ·  ' : '') +
       (partialDay(state.end) ? date(last) + ' is a partial day' : 'Pricing notes')
     const failures = affected.filter((s) => s.status === 'Failed').length
     const late = affected.length - failures
@@ -326,6 +331,10 @@
     button.setAttribute('aria-label', 'Source freshness · ' + label + ' · ' + stamp)
     $('footstamp').textContent = (embedded ? 'Offline snapshot' : 'Published data') + ' · ' + stamp
     const msg = affected.filter(scopeAffected).map(sourceNotice)
+    if (delayedScope()) {
+      const retained = affected.some((s) => scopeAffected(s) && s.last_success_at)
+      msg.push(retained ? 'Retained data · comparisons paused' : 'Comparisons paused')
+    }
     if (ageing) msg.push('Snapshot from ' + date(captureDate, true))
     $('warnings').hidden = !msg.length
     $('warnings').innerHTML = msg.length
@@ -375,6 +384,7 @@
     makeSeries()
     draw()
     ranking()
+    usageDetails()
     showDay()
     records()
     saveView()

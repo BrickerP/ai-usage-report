@@ -190,6 +190,8 @@
       .addEventListener('click', () => modal.close())
     $('download-html').addEventListener('click', () => {
       const copy = pristine.cloneNode(true)
+      copy.dataset.themeChoice = document.documentElement.dataset.themeChoice
+      copy.querySelector('#usage-details').open = $('usage-details').open
       copy.querySelector('#ledger-loader')?.remove()
       const payload = copy.querySelector('#payload')
       payload.textContent = JSON.stringify(db).replaceAll('<', '\\u003c')

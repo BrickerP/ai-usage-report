@@ -301,6 +301,7 @@ def _new_model_acc() -> dict[str, Any]:
         "output_tokens": 0,
         "cache_read_tokens": 0,
         "cache_write_tokens": 0,
+        "unknown_cache_split": False,
         "total_tokens": 0,
         "count": 0,
         "quota_total": 0,
@@ -321,9 +322,8 @@ def _model_breakdown(
 ) -> dict[str, Any]:
     """Build a per-model series breakdown.
 
-    ``merge_cache`` folds gateway cache-write tokens into the cache_read field
-    so the series-level cache component (which sums read + write) stays
-    identical to the model-level attribution.
+    Codex's historical price table charges both cache components at the read
+    rate. Keep the reported writes independently for display and reconciliation.
     """
     cache_read = model_totals["cache_read_tokens"]
     cache_write = model_totals["cache_write_tokens"]
@@ -347,6 +347,10 @@ def _model_breakdown(
         "account_requests": model_totals["account_requests"],
         "cost_usd": quota_to_usd(model_totals["quota_total"]),
     }
+    if merge_cache or model_totals["unknown_cache_split"]:
+        breakdown["gateway_cache_write_tokens"] = (
+            None if model_totals["unknown_cache_split"] else model_totals["cache_write_tokens"]
+        )
     if model_totals["estimated_tokens"]:
         # The fragment field covers every key outside the signed-in account.
         breakdown["key2_tokens"] = model_totals["estimated_tokens"]
@@ -473,6 +477,7 @@ def aggregate_rows(
         acc["output_tokens"] += safe_int(row.get("output"))
         acc["cache_read_tokens"] += safe_int(row.get("cache_read"))
         acc["cache_write_tokens"] += safe_int(row.get("cache_write"))
+        acc["unknown_cache_split"] |= bool(row.get("unknown_cache_split"))
         acc["total_tokens"] += tokens
         acc["count"] += requests
         acc["quota_total"] += quota
@@ -668,8 +673,8 @@ def retained_gateway(ledger: dict[str, Any]) -> dict[str, Any]:
             tokens = model.get("gatewayTokens", model["tokens"])
             cache = model.get("gatewayCache", model["cache"])
             output = model.get("gatewayOutput", model["output"])
-            writes = model.get("cacheWrite", 0)
-            if cache is None or output is None or not 0 <= writes <= cache <= tokens - output:
+            writes = model.get("gatewayCacheWrite") if "gatewayCache" in model else model.get("cacheWrite")
+            if cache is None or output is None or not 0 <= (writes or 0) <= cache <= tokens - output:
                 raise ValueError(f"invalid gateway components on {day['date']}")
             external = round((model["external"] or 0) * QUOTA_PER_CNY)
             rows.append({
@@ -679,8 +684,9 @@ def retained_gateway(ledger: dict[str, Any]) -> dict[str, Any]:
                 "account_requests": model["requests"] if model["gateway"] is not None else 0,
                 "input": tokens - cache - output,
                 "output": output,
-                "cache_read": cache - writes,
-                "cache_write": writes,
+                "cache_read": cache - (writes or 0),
+                "cache_write": writes or 0,
+                "unknown_cache_split": writes is None and cache > 0,
                 "quota": round((model["gateway"] or 0) * QUOTA_PER_CNY) + external,
                 "external_tokens": model.get("externalTokens", 0),
                 "external_quota": external,

@@ -13,6 +13,41 @@ h1 {
 .pub {
   gap: 10px;
 }
+.theme-picker {
+  display: inline-flex;
+  align-items: center;
+  position: relative;
+}
+.theme-picker .icon {
+  position: absolute;
+  left: 9px;
+  pointer-events: none;
+}
+#theme {
+  appearance: none;
+  cursor: pointer;
+  padding: 0 23px 0 30px;
+  height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--bg);
+  font-size: 13px;
+}
+.theme-picker::after {
+  content: '';
+  position: absolute;
+  right: 10px;
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  transform: rotate(45deg);
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  pointer-events: none;
+}
+#theme:hover {
+  background: var(--pale);
+}
 .stamp {
   display: grid;
   grid-template-columns: 8px auto;
@@ -725,41 +760,39 @@ h1 {
     min-height: 44px;
   }
 }
-@media (max-width: 540px) {
-  header:has(.stamp.stale) {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    row-gap: 0;
-    padding-bottom: 6px;
+@media (min-width: 781px) and (max-width: 1040px) {
+  .pub .method span,
+  .pub .exportBtn .icon:last-child {
+    display: none;
   }
-  header:has(.stamp.stale) .pub {
-    display: contents;
+  .pub .method {
+    padding: 9px;
   }
-  header:has(.stamp.stale) .brand {
-    grid-column: 1 / -1;
-  }
-  .pub .stamp.stale {
-    grid-column: 1;
-    grid-row: 2;
-    justify-self: start;
-  }
-  header:has(.stamp.stale) .aboutBtn {
-    grid-row: 2;
-    grid-column: 2;
-    margin-right: 44px;
-  }
-  header:has(.stamp.stale) .exportBtn {
-    grid-row: 2;
-    grid-column: 2;
-    justify-self: end;
-  }
-  header:not(:has(.stamp.stale)) h1 {
-    font-size: clamp(17px, 5.55vw, 28px);
+  h1 {
+    font-size: clamp(28px, 3.5vw, 36px);
   }
 }
-@media (max-width: 359px) {
-  header:not(:has(.stamp.stale)) #seal {
-    display: none;
+@media (max-width: 780px) {
+  #theme {
+    height: 44px;
+    font-size: 12px;
+    border-color: transparent;
+  }
+}
+@media (max-width: 640px) {
+  header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    padding-bottom: 6px;
+  }
+  .pub .stamp {
+    font-size: 11px;
+    gap: 5px;
+    margin-right: auto;
+  }
+  .stamp span {
+    display: inline;
   }
 }
 
@@ -785,5 +818,125 @@ h1 {
     display: block;
     width: fit-content;
     margin: 3px 0 0;
+  }
+}
+
+/* The dark edition keeps the same series hues on warm charcoal paper. */
+[data-theme='dark'] #paper {
+  opacity: 0.08;
+}
+[data-theme='dark'] .stamp:not(.stale),
+[data-theme='dark'] .row > svg:last-child,
+[data-theme='dark'] .kicker button {
+  color: var(--dim);
+}
+[data-theme='dark'] .stamp:not(.stale)::before {
+  background: #83c49d;
+}
+[data-theme='dark'] .switch,
+[data-theme='dark'] .exportBtn {
+  border-color: var(--strong);
+}
+[data-theme='dark'] .switch button[aria-pressed='true']:hover,
+[data-theme='dark'] .solid:hover:enabled {
+  color: var(--bg);
+}
+[data-theme='dark'] #inspect,
+[data-theme='dark'] #clear,
+[data-theme='dark'] #backrange,
+[data-theme='dark'] #rank .row:hover,
+[data-theme='dark'] :is(.method, .mini, .option, .more):hover {
+  background: var(--pale);
+}
+[data-theme='dark'] .delta.up,
+[data-theme='dark'] .fine {
+  color: #9ed8ad;
+}
+[data-theme='dark'] .delta.down,
+[data-theme='dark'] #expense svg {
+  color: var(--red);
+}
+[data-theme='dark'] .retained {
+  border-color: #907345;
+  color: #eac582;
+}
+[data-theme='dark'] .track {
+  background: var(--line);
+}
+[data-theme='dark'] #tip {
+  color: var(--ink);
+  background: #2e2f2a;
+  border: 1px solid var(--strong);
+}
+[data-theme='dark'] .figure {
+  --gap-color: #c2b79f;
+}
+[data-theme='dark'] .peaklink svg {
+  color: #91c5d9;
+}
+/* Apply the same adjustment to the plotted bars and every copy of their swatch. */
+[data-theme='dark'] .dot,
+[data-theme='dark'] .track i,
+[data-theme='dark'] #graph g:not(#probe) {
+  filter: brightness(1.36) contrast(0.76);
+}
+[data-theme='dark'] #graph line {
+  stroke: var(--strong);
+}
+[data-theme='dark'] #graph line[stroke-dasharray] {
+  stroke: var(--line);
+}
+[data-theme='dark'] #graph path[stroke] {
+  stroke: var(--red);
+}
+[data-theme='dark'] #graph path[stroke-dasharray] {
+  stroke: var(--ink);
+}
+[data-theme='dark'] #graph #band {
+  fill: var(--ink);
+}
+[data-theme='dark'] #graph .peak {
+  fill: var(--ink) !important;
+  stroke: var(--bg);
+}
+[data-theme='dark'] #graph circle {
+  fill: var(--red);
+  stroke: var(--bg);
+}
+[data-theme='dark'] #costshade stop {
+  stop-color: var(--red);
+}
+
+#composition {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 18px;
+  margin: 4px 0 14px;
+}
+#composition dt {
+  font-size: 12px;
+  color: var(--dim);
+}
+#composition dd {
+  font: 26px var(--serif);
+  letter-spacing: -.03em;
+  margin: 5px 0 0;
+}
+#usage-details p {
+  font-size: 13px;
+  color: var(--dim);
+  max-width: 85ch;
+}
+#usage-details h3 {
+  margin: 17px 0 5px;
+  font: 600 13px var(--sans);
+  letter-spacing: 0;
+}
+#pattern-note {
+  margin-bottom: 20px;
+}
+@media (max-width: 680px) {
+  #composition {
+    grid-template-columns: 1fr 1fr;
   }
 }

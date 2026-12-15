@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>The Compute Ledger · Usage &amp; cost</title>
-<meta name="color-scheme" content="light">
+<meta name="color-scheme" content="light dark">
 <style>
 /*STYLES*/
 </style>
@@ -16,6 +16,14 @@
   <div class="brand"><svg id="seal" width="45" height="45" viewBox="-25 -25 50 50" aria-hidden="true"></svg><h1>The Compute Ledger</h1></div>
   <div class="pub">
     <button class="stamp" id="stamp" data-action="sources" aria-label="Source freshness"></button>
+    <label class="theme-picker">
+      <svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10 2.5A7.5 7.5 0 0 0 10 17.5Z" fill="currentColor"/></svg>
+      <select id="theme" aria-label="Color theme" title="Color theme">
+        <option value="system">System</option>
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
+      </select>
+    </label>
     <button data-action="about" class="method aboutBtn" aria-label="Methodology"><i data-icon="book"></i><span>Methodology</span></button>
     <button data-action="export" class="method exportBtn" aria-label="Export"><i data-icon="download"></i><span>Export</span><i data-icon="down"></i></button>
   </div>
@@ -72,6 +80,13 @@
   <div id="rank"></div>
   <button class="more" id="more" data-action="more"></button>
 </section>
+<details class="archive" id="usage-details">
+  <summary><i data-icon="bars"></i>Usage details <small>Tokens &amp; pattern</small><i data-icon="down"></i></summary>
+  <dl id="composition"></dl>
+  <p>Output includes reasoning. ≥ marks a reported minimum. A dash means the split is unavailable.</p>
+  <h3>Pattern note</h3>
+  <p id="pattern-note"></p>
+</details>
 <details class="archive" id="history">
  <summary><i data-icon="table"></i>Daily records <small id="count"></small><i data-icon="down"></i></summary>
  <div class="records-head"><input id="filter" type="search" aria-label="Filter daily records" placeholder="Search dates or models"><span id="recdates"></span><button data-action="csv" class="method"><i data-icon="download"></i>Export CSV</button></div>

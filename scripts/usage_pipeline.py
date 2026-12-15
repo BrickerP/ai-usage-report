@@ -178,6 +178,8 @@ def normalize_models(models: Any) -> list[dict[str, Any]]:
             row["reasoning"] = safe_int(row.get("reasoning")) + safe_int(
                 item.get(reasoning_source)
             )
+        if item.get("reasoning_partial"):
+            row["reasoning_partial"] = True
         raw_values = item.get("raw_models")
         if not isinstance(raw_values, list):
             raw_values = [item.get("raw_model")] if item.get("raw_model") else []
@@ -307,7 +309,8 @@ def ccusage_day_models(row: dict[str, Any]) -> list[dict[str, Any]]:
                 "output": safe_int(values.get("outputTokens")),
                 "cache_create": safe_int(values.get("cacheCreationTokens")),
                 "cache_read": safe_int(values.get("cacheReadTokens")),
-                "reasoning": safe_int(values.get("reasoningOutputTokens")),
+                "reasoning": values.get("reasoningOutputTokens"),
+                "reasoning_partial": values.get("reasoning_partial", False),
                 "pricing_version": str(values.get("pricingVersion") or "legacy"),
                 "pricing_provenance": str(
                     values.get("pricingProvenance") or "legacy"
@@ -1280,8 +1283,14 @@ def fetch_cursor_usage(
             model_tokens = (
                 input_tokens + output_tokens + cache_write_tokens + cache_read_tokens
             )
-            cursor_day_models[day_key][model_name]["tokens"] += model_tokens
-            cursor_day_models[day_key][model_name]["cost"] += charged_cents / 100
+            model = cursor_day_models[day_key][model_name]
+            model["tokens"] += model_tokens
+            model["cost"] += charged_cents / 100
+            if model_tokens:
+                model["input"] = model.get("input", 0) + input_tokens
+                model["output"] = model.get("output", 0) + output_tokens
+                model["cache_read"] = model.get("cache_read", 0) + cache_read_tokens
+                model["cache_write"] = model.get("cache_write", 0) + cache_write_tokens
         if len(events) < page_size or (
             expected_event_count is not None
             and page * page_size >= expected_event_count
@@ -1663,9 +1672,8 @@ def ensure_ccusage_model_breakdowns(payload: dict[str, Any]) -> set[int]:
                         values.get("cacheCreationTokens")
                     ),
                     "cacheReadTokens": safe_int(values.get("cacheReadTokens")),
-                    "reasoningOutputTokens": safe_int(
-                        values.get("reasoningOutputTokens")
-                    ),
+                    "reasoningOutputTokens": values.get("reasoningOutputTokens"),
+                    "reasoning_partial": values.get("reasoning_partial", False),
                     "totalTokens": safe_int(values.get("totalTokens")),
                     "cost": safe_float(
                         values.get("costUSD")
@@ -2033,6 +2041,7 @@ def codex_daily_from_jsonl(
                                 "event_dt": event_dt,
                                 "snapshot": snapshot,
                                 "last_counts": last_counts,
+                                "reasoning_reported": last.get("reasoning_output_tokens") is not None,
                                 "model": file_model,
                             }
                         )
@@ -2137,12 +2146,15 @@ def codex_daily_from_jsonl(
             if model_key == "codex-auto-review":
                 model_key = "gpt-5.5"
             macc = model_usage.setdefault(day, {}).setdefault(
-                model_key, {"input": 0, "cache_read": 0, "output": 0, "reasoning": 0}
+                model_key, {"input": 0, "cache_read": 0, "output": 0}
             )
             macc["input"] += input_tokens
             macc["cache_read"] += cached_input
             macc["output"] += output_tokens
-            macc["reasoning"] += reasoning
+            if event["reasoning_reported"]:
+                macc["reasoning"] = macc.get("reasoning", 0) + reasoning
+            elif output_tokens:
+                macc["reasoning_partial"] = True
 
     scan_complete = not any(scan_errors.values())
 
@@ -2161,7 +2173,8 @@ def codex_daily_from_jsonl(
                 "inputTokens": macc["input"] - macc["cache_read"],
                 "cacheReadTokens": macc["cache_read"],
                 "outputTokens": macc["output"],
-                "reasoningOutputTokens": macc["reasoning"],
+                "reasoningOutputTokens": macc.get("reasoning"),
+                "reasoning_partial": macc.get("reasoning_partial", False),
                 "totalTokens": macc["input"] + macc["output"],
                 "costUSD": 0.0,
             }
@@ -2347,10 +2360,12 @@ def ledger_day(row: dict[str, Any], charges: dict) -> dict[str, Any]:
     date = row["date"]
     models = []
     by_family = {}
+    writes = {}
     for tool in TOOL_TOKEN_FIELDS:
         family_cache = sum(safe_int(row.get(f"{tool}_{f}")) for f in ("cache_read", "cache_write", "cache_create"))
         if tool != "oneapi":
             by_family[tool.title()] = family_cache
+            writes[tool.title()] = safe_int(row.get(f"{tool}_cache_write")) + safe_int(row.get(f"{tool}_cache_create"))
         for item in row.get(f"{tool}_models") or []:
             name = item["model"]
             family = ledger_family(tool, name)
@@ -2367,8 +2382,10 @@ def ledger_day(row: dict[str, Any], charges: dict) -> dict[str, Any]:
                 "unpriced": item.get("pricing_provenance") == "unpriced",
                 "gateway": None, "external": None,
             }
-            if write:
-                model["cacheWrite"] = write
+            reasoning = item.get("reasoning") if parts and item["tokens"] else None
+            if reasoning is not None and not 0 <= reasoning <= model["output"]:
+                raise ValueError(f"reasoning exceeds output on {date} for {name}")
+            model["reasoning"] = reasoning
             g = charges.pop((date, tool, name), None)
             if g:
                 external = safe_int(g.get("key2_quota"))
@@ -2389,17 +2406,49 @@ def ledger_day(row: dict[str, Any], charges: dict) -> dict[str, Any]:
                     model["gatewayTokens"] = g["total_tokens"]
                     model["gatewayCache"] = g["cache_read_tokens"] + g["cache_write_tokens"]
                     model["gatewayOutput"] = g["output_tokens"]
+                    # Pricing folds gateway writes into reads. Restore the measured
+                    # split for the ledger without repricing the model.
+                    model["gatewayCacheWrite"] = g["gateway_cache_write_tokens"]
+                    if model["gatewayCacheWrite"] is not None:
+                        write += model["gatewayCacheWrite"]
+            if reasoning is not None and (item.get("reasoning_partial") or model.get("gatewayOutput")):
+                model["reasoningPartial"] = True
+            unknown_split = g and g.get("gateway_cache_write_tokens", 0) is None
+            if write > cache:
+                raise ValueError(f"cache writes exceed total cache on {date} for {name}")
+            model["cacheWrite"] = write if parts and not unknown_split else None
+            model["cacheRead"] = cache - write if parts and not unknown_split else None
+            if unknown_split:
+                writes[family] = None
+            elif tool in ("oneapi", "codex") and writes.get(family, 0) is not None:
+                writes[family] = writes.get(family, 0) + write
             models.append(model)
 
     def amount(key):
         amounts = [m[key] for m in models if m[key] is not None]
         return round(math.fsum(amounts), 6) if amounts else None
 
+    cache_total = sum(by_family.values())
+    cache_write = sum(writes.values()) if None not in writes.values() else None
+    inputs = sum(safe_int(row.get(f"{tool}_input")) for tool in TOOL_TOKEN_FIELDS)
+    outputs = sum(safe_int(row.get(f"{tool}_output")) for tool in TOOL_TOKEN_FIELDS)
+    complete = inputs + outputs + cache_total == sum(m["tokens"] for m in models)
     day = {
-        "date": date, "models": models, "cache": sum(by_family.values()),
+        "date": date, "models": models, "cache": cache_total,
+        "input": inputs if complete else None, "output": outputs if complete else None,
+        "cacheRead": cache_total - cache_write if cache_write is not None else None,
+        "cacheWrite": cache_write, "byFamilyCacheWrite": writes,
+        "reasoning": amount("reasoning"),
         "byFamilyCache": by_family, "gateway": amount("gateway"), "external": amount("external"),
     }
-    # Cursor's per-model API data lacks the aggregate token breakdown.
+    if day["reasoning"] is not None and any(
+        m.get("reasoningPartial") or (m["reasoning"] is None and (m["output"] or (m["output"] is None and m["tokens"])))
+        for m in models
+    ):
+        day["reasoningPartial"] = True
+    # Legacy account rows may have a reliable family split but no model split.
+    if any(m["family"] == "Claude" and "requests" not in m for m in models):
+        day["claude"] = {"input": row.get("claude_input"), "output": row.get("claude_output")}
     if row.get("cursor_tokens") or row.get("cursor_cost") or row.get("cursor_snapshot_complete") is False:
         day["cursor"] = {
             "input": safe_int(row.get("cursor_input")),
@@ -2448,17 +2497,22 @@ def retained_account_rows(days: list[dict]) -> list[dict]:
                 continue
             row[prefix + "_tokens"] = sum(m["tokens"] for m in models)
             row[prefix + "_cost"] = math.fsum(m["cost"] for m in models)
-            row[prefix + "_cache_read"] = day["byFamilyCache"].get(family, 0)
+            writes = day["byFamilyCacheWrite"].get(family, 0)
+            row[prefix + "_cache_read"] = day["byFamilyCache"].get(family, 0) - writes
+            row[prefix + ("_cache_create" if family == "Claude" else "_cache_write")] = writes
             row[prefix + "_models"] = [
-                {"model": m["name"], "tokens": m["tokens"], "cost": m["cost"]}
+                {"model": m["name"], "tokens": m["tokens"], "cost": m["cost"],
+                 "input": m["input"], "output": m["output"],
+                 "cache_read": m["cacheRead"], "cache_write": m["cacheWrite"]}
                 for m in models
             ]
+        if "claude" in day:
+            row["claude_input"] = day["claude"]["input"]
+            row["claude_output"] = day["claude"]["output"]
         cursor = day.get("cursor")
         if cursor:
             row["cursor_input"] = cursor["input"]
             row["cursor_output"] = cursor["output"]
-            row["cursor_cache_write"] = cursor["cacheWrite"]
-            row["cursor_cache_read"] -= cursor["cacheWrite"]
             row["cursor_snapshot_complete"] = cursor["snapshotComplete"]
             row["cursor_pricing_complete"] = cursor["pricingComplete"]
             row["cursor_pricing_version"] = cursor["pricingVersion"]

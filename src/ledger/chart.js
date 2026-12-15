@@ -320,23 +320,13 @@
       view.innerHTML = ''
       return
     }
-    const r = rows[i],
-      d = dict.get(state.day),
-      models = d?.models.filter(match) || [],
-      parts = !!models.length && models.every((m) => m.input != null && m.output != null)
-    const input = parts ? sum(models, (m) => m.input) : null,
-      output = parts ? sum(models, (m) => m.output) : null
+    const r = rows[i]
     const info = r
       ? [
           ['Tokens', number(r.tokens)],
           ['Est. cost', fee(r)],
-          ['Cache', r.ratio == null ? '—' : short(r.cache) + ' · ' + percent(r.ratio)],
-          ...(parts
-            ? [
-                ['Input', short(input)],
-                ['Output', short(output)],
-              ]
-            : []),
+          ['Cache share', percent(r.ratio)],
+          ...componentValues([dict.get(state.day)]),
         ]
       : []
     const top = r ? [...r.each.values()].sort((a, b) => b.tokens - a.tokens)[0] : null

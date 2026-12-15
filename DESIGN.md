@@ -6,7 +6,8 @@ Start with the selected scope and dates, then total tokens, estimated API value,
 One API quota and cache share. Follow with a shared timeline, a sortable breakdown and
 searchable daily records. Keep the paper background, ink rules, vermilion seal and serif
 display figures. Use sans serif for controls and labels. At 390 px the masthead stays
-on one line and the four metrics form a two-by-two grid.
+on one line and the four metrics form a two-by-two grid. The color theme follows the
+system by default. Light and dark overrides persist locally and travel with HTML exports.
 
 Figures in the summary use compact units or whole currency values. Show cents in details,
 with a less-than indicator for positive values below a cent. Compute shares, ranks,
@@ -42,7 +43,15 @@ move by the current span. A historical link must still work after later publishe
   without a comparison period. Partial price coverage uses the same known-cost
   subtotal for KPI and row changes. Mark these comparisons with an asterisk and
   show their two amounts on hover. Skip the comparison when either period has
-  only unpriced usage. A partial final date is disclosed.
+  only unpriced usage. Use a single pricing footnote marker per headline, with
+  the comparison basis on hover. A partial final date is disclosed.
+- The overview marks families that use retained data. When a delayed source is
+  selected, keep one warning for the scope and pause both summary and row
+  comparisons. Never label each model or date as retained.
+- Usage details contain a pattern note for the selected period and token composition.
+  Cache reads and writes partition cache. Reasoning is a subset of output. Display
+  only measured components, using a lower bound for partial reasoning and a dash
+  for unavailable values. Missing dates prevent a pattern classification.
 - In Breakdown, switching between Tokens and Cost changes the order, share bars and
   deltas together. An insight compares the two shares directly. Select a legend
   entry or a row to drill into a family or model. A model without complete cache
@@ -72,6 +81,9 @@ and stay outside the Pages artifact.
 The metered CNY amount covers the primary account only. Additional keys are separately
 estimated. Both overlap the USD view. A null amount signals unavailable attribution.
 A day can have aggregate cache without cache attribution for every model.
+Daily and per-model fields include `cacheRead`, `cacheWrite`, and `reasoning`.
+The `reasoningPartial` flag identifies a known subset of reasoning tokens.
+Use `byFamilyCacheWrite` with `byFamilyCache` for a family total.
 
 Source-specific fields retain just the facts needed on the next merge. In particular,
 `gatewayTokens`, `gatewayCache` and `gatewayOutput` isolate the gateway share of a
