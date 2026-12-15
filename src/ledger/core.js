@@ -150,21 +150,26 @@
     return map
   }
   const val = (n, k = state.mode) => (k === 'tokens' ? short(n) : money(n, '$', n >= 100 ? 0 : 2))
-  function delta(n, old, pp = false, can = true) {
-    if (!can || n == null || old == null) return '<span class="delta">—</span>'
-    if (!old && !pp) return `<span class="delta">${n ? 'New' : '—'}</span>`
-    const change = (pp ? n - old : n / old - 1) * 100
-    if (!pp && change >= 999)
-      return (
-        '<span class="delta up" title="' +
-        number(change, 1) +
-        '% vs prior period">' +
-        icon('up') +
-        (n / old >= 1000 ? short(n / old) : number(n / old, 1)) +
-        '×</span>'
-      )
-    if (Math.abs(change) < 0.05) return '<span class="delta">Flat</span>'
-    return `<span class="delta ${change > 0 ? 'up' : 'down'}">${icon(change > 0 ? 'up' : 'fall')}${number(Math.abs(change), 1)}${pp ? ' pp' : '%'}</span>`
+  // A positive subtotal can be compared even when some calls lack a rate.
+  // An unpriced-only period has no dollar baseline, unlike a measured zero.
+  const knownCost = (usage) => usage.unpriced && !usage.cost ? null : usage.cost
+  function delta(n, old, pp = false, partial = false) {
+    if (n == null || old == null) return '<span class="delta">—</span>'
+    const change = (pp ? n - old : old ? n / old - 1 : 0) * 100
+    const flat = Math.abs(change) < 0.05
+    const direction = flat ? '' : change > 0 ? 'up' : 'down'
+    let value = flat ? 'Flat' : number(Math.abs(change), 1) + (pp ? ' pp' : '%')
+    let title = ''
+    if (!old && !pp) value = n ? 'New' : '—'
+    else if (!pp && change >= 999) {
+      value = (n / old >= 1000 ? short(n / old) : number(n / old, 1)) + '×'
+      title = number(change, 1) + '% vs prior period'
+    }
+    if (partial)
+      title = 'Partial cost · known amounts only · ' + money(n) + ' vs ' + money(old)
+    const mark = partial ? '<sup class="hot" aria-label="Partial cost">*</sup>' : ''
+    const arrow = flat ? '' : icon(change > 0 ? 'up' : 'fall')
+    return `<span class="delta ${direction}"${title ? ' title="' + title + '"' : ''}>${arrow}${value}${mark}</span>`
   }
   const styleToken = (n) => short(n).replace(/([BMK])$/, '<span class="unit">$1</span>')
   const styleMoney = (n, char = '$') =>
@@ -174,7 +179,7 @@
         ? money(n, char)
         : `<span class="symbol">${char}</span>${number(n, n < 1000 ? 2 : 0)}`
   function fee(d) {
-    return d.unpriced && !d.cost
+    return knownCost(d) == null
       ? 'Unpriced'
       : money(d.cost) + (d.unpriced ? '<sup class="hot">*</sup>' : '')
   }

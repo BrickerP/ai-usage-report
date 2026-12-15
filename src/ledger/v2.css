@@ -208,14 +208,17 @@ h1 {
 .fine {
   color: #397358;
 }
+.figure {
+  --gap-color: #8b8068;
+}
 .gap-marker {
-  fill: #bcb6a7;
+  fill: var(--gap-color);
 }
 .gapmark {
   width: 13px;
-  height: 3px;
+  height: 4px;
   border-radius: 1px;
-  background: #bcb6a7;
+  background: var(--gap-color);
 }
 #tip {
   font-size: 12px;
@@ -757,5 +760,30 @@ h1 {
 @media (max-width: 359px) {
   header:not(:has(.stamp.stale)) #seal {
     display: none;
+  }
+}
+
+.retained {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 5px;
+  border: 1px solid #c7af89;
+  border-radius: 3px;
+  color: #835314;
+  font: 500 10px/1.2 var(--sans);
+  letter-spacing: 0.02em;
+  vertical-align: middle;
+}
+.delta sup {
+  font-size: 11px;
+  line-height: 1;
+  align-self: flex-start;
+  margin-top: 2px;
+}
+@media (max-width: 780px) {
+  .retained {
+    display: block;
+    width: fit-content;
+    margin: 3px 0 0;
   }
 }

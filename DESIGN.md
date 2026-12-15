@@ -27,7 +27,8 @@ move by the current span. A historical link must still work after later publishe
 
 - Weeks begin on Monday. Clip the first and last buckets to the selected window.
   Sum recorded values within each bucket. Keep both vertical scales linear and
-  zero-based. Place ticks at calendar boundaries when the day axis crosses months.
+  zero-based. On longer day axes, reserve the start and end labels, then place month starts
+  and mid-month ticks where there is room.
 - Stack token bars by model family, with a separate USD line sharing the date axis.
   Select a bar, either peak, or use Left, Right, Home, End and Enter. Weekly and
   monthly selections open their daily window with a way back. Switching to a
@@ -38,7 +39,10 @@ move by the current span. A historical link must still work after later publishe
   missing dates, source status and timestamps in the ledger timezone.
 - Compare equal calendar spans using only pairs with both dates observed.
   Do not present a percentage against a zero baseline. Omit the change column
-  without a comparison period. A partial final date is disclosed.
+  without a comparison period. Partial price coverage uses the same known-cost
+  subtotal for KPI and row changes. Mark these comparisons with an asterisk and
+  show their two amounts on hover. Skip the comparison when either period has
+  only unpriced usage. A partial final date is disclosed.
 - In Breakdown, switching between Tokens and Cost changes the order, share bars and
   deltas together. An insight compares the two shares directly. Select a legend
   entry or a row to drill into a family or model. A model without complete cache
@@ -76,12 +80,18 @@ counts support reaggregation and pricing. Cursor keeps aggregate components sepa
 A failed refresh retains known rows. A source that has never succeeded can be Failed,
 and an older retained snapshot can be Delayed. Show the state as text and in the
 accessible name of the status control. Keep its mobile target at least 44 px.
+The stamp covers the whole snapshot. Limit warning text to the selected source
+or affected usage in the active window. Identify retained rows and show the
+last successful refresh time in the ledger timezone. External-key estimates
+can move in either direction when a new rate window replaces the old one.
 
 ## Delivery
 
 The hosted document reads the relative `usage.json`. The HTML download embeds the
 full ledger with the selection and filter, removes the network loader and opens offline.
-Both use the same markup, style and scripts under `src/ledger/`. A CSV includes only
+The HTML filename spans the full dataset. An explicit URL fragment overrides the
+saved view. The CSV filename reflects the selected range. Both exports use
+the same interface under `src/ledger/`. A CSV includes only
 the filtered rows. Use the HTML download only when the recipient can see the full history.
 
 GitHub Actions assembles `docs/`, runs browser checks on desktop and mobile, and deploys

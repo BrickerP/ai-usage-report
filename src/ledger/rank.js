@@ -33,8 +33,21 @@
       items
         .slice(0, state.more ? items.length : 10)
         .map((r, i) => {
-          const p = t && !(byCost && r.unpriced && !r.cost) ? r[mode] / t : null
-          return `<button class="row" ${model ? 'data-day="' + r.key + '"' : 'data-rank="' + i + '"'}><span class="name">${dot(r.color)}${esc(model ? date(r.date, true) : visibleName(r.key))}</span><span class="share"><span class="track"><i style="width:${p * 100}%;--c:${r.color}"></i></span><output>${percent(p)}</output></span><span title="${number(r.tokens)}">${short(r.tokens)}</span><span class="amount">${fee(r)}</span><span class="cachecell">${percent(r.ratio)}</span>${changes ? delta(r[mode], r.was, false, !byCost || !r.unpriced) : ''}${icon('right')}</button>`
+          const amount = byCost ? knownCost(r) : r.tokens
+          const p = t && amount != null ? amount / t : null
+          const source = affected.find(s => s.id === sourceOf(state.family || r.key))
+          const label = model ? date(r.date, true) : visibleName(r.key)
+          const retained = source && source.last_success_at
+            ? `<small class="retained" title="${esc(sourceNotice(source))} · Retained last good data">Retained</small>`
+            : ''
+          const target = model ? 'data-day="' + r.key + '"' : 'data-rank="' + i + '"'
+          return `<button class="row" ${target}>
+            <span class="name">${dot(r.color)}<span>${esc(label)}${retained}</span></span>
+            <span class="share"><span class="track"><i style="width:${p * 100}%;--c:${r.color}"></i></span><output>${percent(p)}</output></span>
+            <span title="${number(r.tokens)}">${short(r.tokens)}</span>
+            <span class="amount">${fee(r)}</span><span class="cachecell">${percent(r.ratio)}</span>
+            ${changes ? delta(amount, r.was, false, byCost && r.partialCost) : ''}${icon('right')}
+          </button>`
         })
         .join('') +
       (!items.length ? '<p class="muted" style="padding:18px 0">No records for this selection.</p>' : '')

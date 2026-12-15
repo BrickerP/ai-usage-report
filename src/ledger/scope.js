@@ -48,11 +48,26 @@
     return { ...source, id, label: sourceNames[id] || id, window_end: end, status }
   })
   const affected = freshness.filter((s) => s.status !== 'Current')
+  const sourceOf = (family) => ({ Codex: 'codex', Claude: 'claude', Cursor: 'cursor' }[family] || 'oneapi')
+  function sourceNotice(source) {
+    const success = localTime(source.last_success_at)
+    const when = success && success.slice(0, 10) === captureDate ? success.slice(11) : success
+    return source.label + ' ' + source.status.toLowerCase() +
+      (when ? ' · last success ' + when : ' · no successful refresh')
+  }
+  function scopeAffected(source) {
+    if (state.family) return sourceOf(state.family) === source.id ||
+        (state.family === 'Codex' && source.id === 'oneapi')
+    // No recorded usage in this window: the global stamp still reports the outage.
+    return current.some(day => day.models.some(m =>
+      (m.tokens || m.cost) && (sourceOf(m.family) === source.id ||
+        (source.id === 'oneapi' && m.requests != null))))
+  }
   function available(day, f = state.family) {
     if (!day) return false
     if (!f || f === 'Codex') return true
     if (day.models.some((m) => m.family === f && (m.tokens || m.cost))) return true
-    const source = { Claude: 'claude', Cursor: 'cursor' }[f] || 'oneapi'
+    const source = sourceOf(f)
     if (source === 'oneapi' && validDate(db.gatewayStart) && day.date < db.gatewayStart) return false
     const src = db.sources[source]
     if (!src || (validDate(src.window_end) && src.window_end >= day.date)) return true
@@ -183,7 +198,8 @@
       len = dates.length
     const compare = (n, p, pp, what, fallback) => {
       if (!priorOK()) return fallback
-      if (p == null) return 'No prior data'
+      if (n == null) return 'No rates available'
+      if (p == null) return what === 'cost' ? 'Prior pricing incomplete' : 'No prior data'
       if (p === 0 && !pp) return n ? 'New this period' : 'No change'
       const before = pp ? percent(p) : what === 'cost' ? money(p, '$', p < 100 ? 2 : 0) : short(p)
       return (
@@ -192,7 +208,7 @@
         ' matched days in ' +
         periodText(priorStart, priorEnd) +
         '">' +
-        delta(n, p, pp) +
+        delta(n, p, pp, what === 'cost' && (now.unpriced || old.unpriced)) +
         '<span class="secondary">vs ' +
         before +
         '</span></span>'
@@ -232,19 +248,15 @@
         'API value · estimated',
         !t
           ? '—'
-          : now.unpriced && !now.cost
+          : knownCost(now) == null
             ? '<small>Unpriced</small>'
             : styleMoney(now.cost) + (now.unpriced ? '<sup class="star">*</sup>' : ''),
         !t
           ? 'No records'
-          : now.unpriced && !now.cost
-            ? 'No rates available'
-            : old.unpriced && !old.cost
-              ? 'Prior pricing incomplete'
-              : compare(now.cost, old.cost, false, 'cost',
-                    now.unpriced ? 'Some usage is unpriced' : 'Based on recorded rates'),
+          : compare(knownCost(now), knownCost(old), false, 'cost',
+              now.unpriced ? 'Some usage is unpriced' : 'Based on recorded rates'),
         t ? money(now.cost) + ' in known costs. Open Methodology for pricing.' : 'No records',
-        t && (!now.unpriced || now.cost) ? now.cost : null,
+        t ? knownCost(now) : null,
         true,
       ) +
       (metered
@@ -313,13 +325,7 @@
     button.title = stamp + ' · View data sources'
     button.setAttribute('aria-label', 'Source freshness · ' + label + ' · ' + stamp)
     $('footstamp').textContent = (embedded ? 'Offline snapshot' : 'Published data') + ' · ' + stamp
-    const msg = affected.map(
-      (s) =>
-        s.label +
-        ' ' +
-        s.status.toLowerCase() +
-        (s.window_end ? ' · through ' + date(s.window_end, true) : ' · coverage unknown'),
-    )
+    const msg = affected.filter(scopeAffected).map(sourceNotice)
     if (ageing) msg.push('Snapshot from ' + date(captureDate, true))
     $('warnings').hidden = !msg.length
     $('warnings').innerHTML = msg.length
@@ -341,7 +347,8 @@
     for (const r of ranked) {
       r.color = state.family ? fcolors[byVolume.indexOf(r) % fcolors.length] : shades[r.key] || palette[6]
       const prior = previous.get(r.key)
-      r.was = mode === 'cost' && prior?.unpriced && !prior.cost ? null : (prior?.[mode] ?? 0)
+      r.was = mode === 'cost' && prior ? knownCost(prior) : (prior?.[mode] ?? 0)
+      r.partialCost = r.unpriced || prior?.unpriced
       r.ratio = total(current, state.family || r.key, state.family ? r.key : '').ratio
     }
     const limit = window.innerWidth < 600 ? 4 : 6

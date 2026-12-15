@@ -23,10 +23,10 @@
       `<p>${esc(recordScope())} · ${periodText(state.start, state.end)}</p>
  <h3>Estimated API value · USD</h3><p>Codex and Claude use published API rates where available. Older records may retain estimates. Cursor uses dashboard charges. Other models use gateway quota and external key estimates, converted at $0.14 per yuan. This value does not measure personal spending.</p>
  <div class="flex"><span>Known value</span><b>${current.length ? fee(whole) : '—'}</b></div>
- ${names.length ? `<p class="hot">* Incomplete pricing for ${names.map(esc).join(', ')}. Unpriced requests still count toward tokens.</p>` : ''}
- <h3>One API quota · CNY</h3><p>Only traffic routed through One API counts here. The main account reports metered quota. Additional keys use estimates based on observed rates for the same model. These amounts overlap with the estimate above.</p>
+ ${names.length ? `<p class="hot">* Incomplete pricing for ${names.map(esc).join(', ')}. Calls without a price still count toward tokens.</p>` : ''}
+ <h3>One API quota · CNY</h3><p>Only traffic routed through One API counts here. The main account reports metered quota. Additional keys use observed rates for the same model. Repricing a rolling window can lower the estimate even as usage grows. These amounts overlap with the estimate above.</p>
  ${a.amt == null && a.other == null ? '<p>No gateway rows for this selection.</p>' : `<div class="flex"><span>Main account</span><b>${money(a.amt, '¥')}</b></div><div class="flex"><span>Other keys · estimated</span><b>${money(a.other, '¥')}</b></div><div class="flex"><span>Combined known estimate</span><b>${money((a.amt || 0) + (a.other || 0), '¥')}</b></div><p>${gatewayNote()} One yuan equals 250,000 units of quota. Unpriced external calls are excluded.</p>`}
- <h3>Coverage and changes</h3><p>${comparisonNote()} Daily averages use recorded dates only. Weeks begin on Monday. Week and month totals stay within your selected dates.</p>
+ <h3>Coverage and changes</h3><p>${comparisonNote()} Changes marked * compare known amounts only. A missing price for an entire period prevents a cost comparison. Daily averages use recorded dates only. Weeks begin on Monday. Week and month totals stay within your selected dates.</p>
  <h3>Cache share</h3><p>Cache reads and writes divided by total tokens for the selected scope. A dash means the data lacks a complete breakdown or the token total is zero.</p>`,
     )
   }
@@ -36,14 +36,16 @@
   function sources() {
     const missing = dates.filter((_, i) => rows[i] == null)
     const sourceRow = (source) => {
-      const end = source.window_end ? 'Through ' + date(source.window_end, true) : 'No coverage date'
+      const end = source.window_end
+        ? 'Coverage window end · ' + date(source.window_end, true)
+        : 'No coverage date'
       const event = validDate(source.last_event_day)
         ? ' · Last activity ' + date(source.last_event_day, true)
         : ''
       return `<section class="source-status">
       <div class="flex"><b>${esc(source.label)}</b><span class="${source.status === 'Current' ? 'fine' : 'hot'}">${source.status}</span></div>
-      <p>${end}${event}<br>Last attempt · ${esc(localTime(source.attempted_at) || '—')}
-      <br>Last success · ${esc(localTime(source.last_success_at) || '—')}
+      <p>Last success · ${esc(localTime(source.last_success_at) || '—')}${event}
+      <br>Last attempt · ${esc(localTime(source.attempted_at) || '—')}<br>${end}
       ${source.error ? '<br><span class="hot">Error · ' + esc(source.error) + '</span>' : ''}</p>
     </section>`
     }

@@ -53,17 +53,20 @@
     const n = Math.max(1, Math.ceil(max / step))
     return { n, step, limit: step * n }
   }
-  function dateTicks(plotWidth, step) {
+  function dateTicks(plotWidth, tickX) {
     const n = bins.length
     if (state.grain === 'day' && n > 35 && state.start.slice(0, 7) !== state.end.slice(0, 7)) {
-      // Choose the first of the month, adding mid-month ticks where they fit.
-      const labels = []
-      for (const [i, bin] of bins.entries()) {
-        const day = bin.start.slice(-2)
-        if (day !== '01' && !(day === '15' && step * 14 >= 66)) continue
-        if (!labels.length || (i - labels.at(-1)) * step >= 48) labels.push(i)
+      // Reserve the range boundaries first. Check the actual clamped positions
+      // so a month label near an edge cannot collide with the last date.
+      const labels = [0, n - 1]
+      const spacing = plotWidth < 550 ? 40 : 48
+      for (const day of ['01', '15']) {
+        for (let i = 1; i < n - 1; i++) {
+          if (bins[i].start.slice(-2) !== day) continue
+          if (labels.every((j) => Math.abs(tickX(i) - tickX(j)) >= spacing)) labels.push(i)
+        }
       }
-      if (labels.length > 1) return labels
+      return labels.sort((a, b) => a - b)
     }
     const count = Math.max(
       1,
@@ -111,9 +114,9 @@
     }
     let marks = guides(tokenScale, yT, false) + guides(costScale, yC, true)
     marks += `<text class="scale-name" x="${l}" y="${t0 - 8}">TOKENS</text><path d="M${l} ${c0 - 20}h16" stroke="#b7442c" stroke-width="2"/><text class="scale-name" x="${l + 22}" y="${c0 - 17}">EST. COST · USD</text>`
-    for (const i of dateTicks(plotW, step)) {
-      const xx = Math.max(l + 4, Math.min(W - 21, x(i)))
-      marks += `<text class="date-tick" data-date="${bins[i].start}" x="${xx}" y="${H - 5}" text-anchor="middle">${bins[i].label}</text>`
+    const tickX = (i) => Math.max(l + 4, Math.min(W - (small ? 18 : 21), x(i)))
+    for (const i of dateTicks(plotW, tickX)) {
+      marks += `<text class="date-tick" data-date="${bins[i].start}" x="${tickX(i)}" y="${H - 5}" text-anchor="middle">${bins[i].label}</text>`
     }
     const active = bins.findIndex((b) => b.start <= state.day && b.end >= state.day)
     let paths = [],
@@ -122,7 +125,7 @@
     bins.forEach((b, i) => {
       const left = x(i) - barW / 2
       if (b.missing) {
-        marks += `<rect class="gap-marker" x="${left}" width="${barW}" y="${t1 + 2}" height="3" rx="1"/>`
+        marks += `<rect class="gap-marker" x="${left}" width="${barW}" y="${t1 + 2}" height="4" rx="1"/>`
       }
       if (b.count) {
         let base = 0

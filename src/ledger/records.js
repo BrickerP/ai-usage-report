@@ -129,7 +129,9 @@
   function downloadLedger(content, type, extension) {
     const slug = (state.model || state.family || 'all').replace(/[^\p{L}\d.\-_]+/gu, '-').slice(0, 90)
     const a = document.createElement('a')
-    a.download = 'usage-' + slug + '-' + state.start + '-' + state.end + '.' + extension
+    a.download = extension === 'html'
+      ? 'ledger-' + first + '-to-' + last + '.html'
+      : 'usage-' + slug + '-' + state.start + '-' + state.end + '.csv'
     const url = URL.createObjectURL(new Blob([content], { type: type + ';charset=utf-8' }))
     a.href = url
     document.body.append(a)
@@ -181,7 +183,7 @@
     <button class="option" data-action="csv" ${n ? '' : 'disabled'}>${icon('table')}<span>Download CSV</span><small class="push">${n} ${n === 1 ? 'date' : 'dates'}</small>${icon('download')}</button>
     <p>${archiveFilter.value.trim() ? 'Only matching daily records are included.' : 'One row per calendar date.'} Blank values indicate missing or unavailable data.</p>
     <button class="option" id="download-html">${icon('download')}<span>Download HTML</span><small class="push">Interactive · offline</small></button>
-    <p>The file opens in this view and includes the full ledger so you can explore other dates and models offline.</p>`,
+    <p>Includes the full ledger (${periodText(first, last)}). Opens in the current view unless the link specifies another one.</p>`,
     )
     $('dlg')
       .querySelector('[data-action="csv"]')

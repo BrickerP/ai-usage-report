@@ -105,6 +105,9 @@ async function download(page, button, extension) {
   await button.click()
   const file = await pending
   assert.ok(file.suggestedFilename().endsWith('.' + extension))
+  if (extension === 'html') {
+    assert.equal(file.suggestedFilename(), 'ledger-' + fixture.days[0].date + '-to-' + end + '.html')
+  }
   const dest = join(evidence, 'export.' + extension)
   await file.saveAs(dest)
   return dest
@@ -160,7 +163,9 @@ test('90-day metrics and chart share a paired calendar with unobtrusive gaps', a
   const svg = graph.locator('svg[role=img]')
   assert.ok(await svg.getAttribute('aria-label'))
   const ticks = await svg.locator('text.date-tick').evaluateAll(nodes => nodes.map(node => node.dataset.date))
-  assert.ok(ticks.length > 1 && ticks.every(stamp => ['01', '15'].includes(stamp.slice(-2))))
+  assert.equal(ticks[0], day(end, -89))
+  assert.equal(ticks.at(-1), end)
+  assert.ok(ticks.length > 2 && ticks.slice(1, -1).every(stamp => ['01', '15'].includes(stamp.slice(-2))))
   assert.match(await svg.textContent(), /TOKENS/i)
   assert.match(await svg.textContent(), /COST.*USD/i)
   assert.ok(await svg.locator('g rect[fill]').count() >= 89, 'expected stacked token bars')
@@ -324,6 +329,43 @@ test('known USD totals keep their comparison, unmatched prices never appear as n
   assert.equal(await codex.locator('.delta').innerText(), '—')
 })
 
+test('partial costs use the same matched-day subtotal for the KPI and ranking', async page => {
+  const data = structuredClone(fixture)
+  data.days.at(-1).models[0].unpriced = true
+  await open(page, '#p=90&by=cost', data)
+  const codex = page.locator('#rank .row').filter({ hasText: 'Codex' })
+  const change = codex.locator('.delta')
+  assert.match(await change.innerText(), /100\.0%\s*\*/)
+  assert.match(await change.getAttribute('title'), /Partial cost.*356\.00.*178\.00/)
+  await codex.click()
+  const kpi = page.locator('#metrics .metric').nth(1).locator('.delta')
+  assert.match(await kpi.innerText(), /100\.0%\s*\*/)
+  assert.equal(await kpi.getAttribute('title'), await page.locator('#rank .row .delta').getAttribute('title'))
+})
+
+test('a retained source is marked on affected rows and the warning follows the selected window', async page => {
+  const data = structuredClone(fixture)
+  data.sources.cursor = { ...data.sources.cursor, status: 'stale', last_success_at: end + 'T04:03:46Z',
+    attempted_at: end + 'T07:03:44Z', last_event_day: day(end, -13), error: 'cursor_incomplete' }
+  for (const row of data.days.filter(r => r.date >= day(end, -29))) {
+    row.models = row.models.filter(m => m.family !== 'Cursor')
+  }
+  await open(page, '#p=90&by=cost', data)
+  const notice = page.locator('#warnings')
+  assert.match(await notice.innerText(), /Cursor delayed · last success 12:03/)
+  assert.doesNotMatch(await notice.innerText(), /through/i)
+  const badge = page.locator('#rank .row').filter({ hasText: 'Cursor' }).locator('.retained')
+  assert.match(await badge.getAttribute('title'), /Retained last good data/)
+  await page.setViewportSize(mobile)
+  await noOverflow(page)
+  await page.locator('[data-period="30"]').click()
+  assert.doesNotMatch(await notice.textContent(), /Cursor/)
+  assert.match(await page.locator('#stamp').getAttribute('aria-label'), /1 delayed/)
+  await page.locator('[data-period="90"]').click()
+  await page.locator('#legend button').filter({ hasText: 'Gemini' }).click()
+  assert.doesNotMatch(await notice.textContent(), /Cursor/)
+})
+
 test('daily records paginate calendar dates and export all matches including missing dates', async page => {
   await open(page, '#p=90')
   await page.locator('#history summary').click()
@@ -372,6 +414,13 @@ test('downloaded HTML restores the selected model and works without a server', a
   assert.equal(await page.locator('#ledger-loader').count(), 0)
   assert.match(await page.locator('#pick').innerText(), /Gemini 4 Neon/)
   await metric(page, 0, 29 * 400)
+  // An explicit link overrides the archived view, without changing the file.
+  await page.goto(pathToFileURL(file).href + '#p=all&by=cost')
+  await page.locator('[data-period=all][aria-pressed=true]').waitFor()
+  assert.equal(view(page).has('model'), false)
+  await page.goto(pathToFileURL(file).href)
+  await page.locator('#inspectDate').waitFor()
+  assert.equal(view(page).get('p'), '30')
   await page.locator('#clear').click()
   await page.locator('[data-period="7"]').click()
   await metric(page, 0, 7 * 600)
