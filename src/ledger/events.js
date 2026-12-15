@@ -49,14 +49,14 @@
     }
     openBox(
       'Data coverage',
-      `<p>${embedded ? 'Offline snapshot' : 'Published ledger'} · ${esc(captured || 'Time unavailable')} · ${esc(timezone)}</p>
+      `<p>${embedded ? 'Offline snapshot' : 'Published data'} · ${esc(captured || 'Time unavailable')} · ${esc(timezone)}</p>
     <h3>${dayCount()}</h3><p>${periodText(state.start, state.end)} · ${esc(recordScope())}</p>
     ${missing.length ? `<details class="missing-dates"><summary>${missing.length} missing ${missing.length === 1 ? 'date' : 'dates'}${icon('down')}</summary><p>${missing.join(', ')}</p></details>` : ''}
     <p>${comparisonNote()}</p>
     <h3>Source status at capture</h3>
     ${freshness.map(sourceRow).join('')}
     <p>${gatewayNote()}${partialDay(last) ? ' The last day may still change.' : ''}${ageing ? ' This snapshot is ' + ageing + (ageing === 1 ? ' day' : ' days') + ' old.' : ''}</p>
-    ${embedded ? '' : '<button class="solid repeat" data-action="refresh">Reload published data</button>'}`,
+    ${embedded ? '' : '<button class="solid repeat" data-action="refresh">Reload data</button>'}`,
     )
   }
   function changeScope(f, m = '') {
@@ -131,6 +131,11 @@
     }
     if (d.family != null) return changeScope(d.family, d.model || '')
     if (d.day) {
+      if (d.recordFamily) changeScope(d.recordFamily, d.recordModel)
+      else if (d.fullDay != null) {
+        archiveFilter.value = ''
+        records()
+      }
       if (state.day !== d.day) pickDay(d.day)
       $('inspect').scrollIntoView({ block: 'center' })
       return

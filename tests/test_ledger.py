@@ -25,12 +25,11 @@ class LedgerTests(unittest.TestCase):
                 patch.object(pipeline, "local_today", return_value=original["days"][-1]["date"]),
                 patch.object(pipeline, "fetch_cursor_usage", return_value={"available": False}),
             ):
-                data = pipeline.collect_usage(
+                refreshed = pipeline.collect_usage(
                     Path(tmp), original["timezone"], 500,
                     machine_id="mac-m4-local", machines_dir=ROOT / "public/machines",
                     merge_only=True, usage_json_path=path, skip_oneapi_live=True,
                 )
-            refreshed = pipeline.ledger_payload(data)
         self.assertEqual(refreshed["sources"]["oneapi"]["status"], "stale")
         self.assertEqual(refreshed["gatewayStart"], original["gatewayStart"])
         self.assertEqual(refreshed["gatewayEnd"], original["gatewayEnd"])
@@ -46,6 +45,18 @@ class LedgerTests(unittest.TestCase):
                     for field in ("tokens", "gateway", "external", "cache", "gatewayCache"):
                         self.assertEqual(model.get(field), after[key].get(field), (key, field))
                     self.assertAlmostEqual(model["cost"], after[key]["cost"], places=7)
+
+    def test_request_without_usage_does_not_block_other_models(self):
+        api = pipeline.oneapi_usage
+        gateway = api.aggregate_rows([
+            {"date": "2026-06-05", "model_name": "empty", "requests": 1},
+            {"date": "2026-06-05", "model_name": "acme-7", "requests": 1,
+             "input": 100, "quota": 250000},
+        ])
+        rows = pipeline.reconcile_oneapi_rows([], gateway)
+        result = pipeline.ledger_payload(rows, gateway, {}, timezone="Asia/Shanghai")
+        self.assertEqual(result["days"][0]["gateway"], 1.0)
+        self.assertEqual([m["name"] for m in result["days"][0]["models"]], ["acme-7"])
 
     def test_offline_uses_same_template_without_loader_or_unescaped_script_data(self):
         site = pipeline.ledger_site

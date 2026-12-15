@@ -51,10 +51,12 @@
   function available(day, f = state.family) {
     if (!day) return false
     if (!f || f === 'Codex') return true
-    const src = db.sources[{ Claude: 'claude', Cursor: 'cursor' }[f] || 'oneapi']
+    if (day.models.some((m) => m.family === f && (m.tokens || m.cost))) return true
+    const source = { Claude: 'claude', Cursor: 'cursor' }[f] || 'oneapi'
+    if (source === 'oneapi' && validDate(db.gatewayStart) && day.date < db.gatewayStart) return false
+    const src = db.sources[source]
     if (!src || (validDate(src.window_end) && src.window_end >= day.date)) return true
-    if (!src.window_end && src.status === 'fresh') return true
-    return day.models.some((m) => m.family === f && (m.tokens || m.cost))
+    return !src.window_end && src.status === 'fresh'
   }
   const dayLimit = 180
   const automatic = (a, b) => (span(a, b) <= 90 ? 'day' : span(a, b) <= dayLimit ? 'week' : 'month')
@@ -235,11 +237,12 @@
             : styleMoney(now.cost) + (now.unpriced ? '<sup class="star">*</sup>' : ''),
         !t
           ? 'No records'
-          : now.unpriced
-            ? 'Some usage is unpriced'
-            : old.unpriced
+          : now.unpriced && !now.cost
+            ? 'No rates available'
+            : old.unpriced && !old.cost
               ? 'Prior pricing incomplete'
-              : compare(now.cost, old.cost, false, 'cost', 'Based on recorded rates'),
+              : compare(now.cost, old.cost, false, 'cost',
+                    now.unpriced ? 'Some usage is unpriced' : 'Based on recorded rates'),
         t ? money(now.cost) + ' in known costs. Open Methodology for pricing.' : 'No records',
         t && (!now.unpriced || now.cost) ? now.cost : null,
         true,
@@ -309,7 +312,7 @@
     button.innerHTML = '<span>' + esc(label) + '</span><small>' + esc(stamp) + '</small>'
     button.title = stamp + ' · View data sources'
     button.setAttribute('aria-label', 'Source freshness · ' + label + ' · ' + stamp)
-    $('footstamp').textContent = (embedded ? 'Offline snapshot' : 'Published ledger') + ' · ' + stamp
+    $('footstamp').textContent = (embedded ? 'Offline snapshot' : 'Published data') + ' · ' + stamp
     const msg = affected.map(
       (s) =>
         s.label +
@@ -337,7 +340,8 @@
     const byVolume = [...ranked].sort((a, b) => b.tokens - a.tokens)
     for (const r of ranked) {
       r.color = state.family ? fcolors[byVolume.indexOf(r) % fcolors.length] : shades[r.key] || palette[6]
-      r.was = previous.get(r.key)?.[mode] ?? 0
+      const prior = previous.get(r.key)
+      r.was = mode === 'cost' && prior?.unpriced && !prior.cost ? null : (prior?.[mode] ?? 0)
       r.ratio = total(current, state.family || r.key, state.family ? r.key : '').ratio
     }
     const limit = window.innerWidth < 600 ? 4 : 6

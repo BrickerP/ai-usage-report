@@ -676,7 +676,7 @@ class CursorReconciliationTests(unittest.TestCase):
                 mock.patch.object(usage_report, "local_today", return_value="2026-11-23"),
                 mock.patch.object(usage_report, "fetch_cursor_usage", return_value=response) as fetch,
                 mock.patch.object(usage_report, "collect_local_machine", return_value={
-                    "today": "2026-11-23", "fragment_meta": {}, "codex_summary": {"tool": "Codex"}, "comate": {},
+                    "today": "2026-11-23", "fragment_meta": {}, "comate": {},
                 }),
                 mock.patch.object(
                     usage_report.oneapi_usage,
@@ -700,13 +700,13 @@ class CursorReconciliationTests(unittest.TestCase):
                     }],
                 )
                 self.assertEqual(start_ms, 1_794_240_000_000)  # 2026-11-10 00:00 +08:00
-                cursor = next(t for t in result["tools"] if t["tool"] == "Cursor")
-                self.assertEqual((cursor["total_tokens"], cursor["cost"]), (120, 2.5))
-                kept = next(r for r in result["daily_timeline_rows"] if r["date"] == "2026-10-10")
-                self.assertFalse(kept["cursor_snapshot_complete"])
-                self.assertEqual(kept["cursor_pricing_version"], "old-test")
-                self.assertEqual(result["cursor_mutable_from"], "2026-11-22")
-                state = result["source_status"]["cursor"]
+                cursor = [m for r in result["days"] for m in r["models"] if m["family"] == "Cursor"]
+                self.assertEqual((sum(m["tokens"] for m in cursor), sum(m["cost"] for m in cursor)), (120, 2.5))
+                kept = next(r for r in result["days"] if r["date"] == "2026-10-10")
+                self.assertFalse(kept["cursor"]["snapshotComplete"])
+                self.assertEqual(kept["cursor"]["pricingVersion"], "old-test")
+                self.assertEqual(result["cursorMutableFrom"], "2026-11-22")
+                state = result["sources"]["cursor"]
                 self.assertEqual((state["window_end"], state["last_event_day"]), ("2026-11-23", "2026-11-16"))
 
     def test_cursor_window_tracks_retries_midnight_and_empty_activity(self):
@@ -716,15 +716,15 @@ class CursorReconciliationTests(unittest.TestCase):
         ):
             result, start_ms = self.collect_cursor_window(mutable_from=mutable, coverage=coverage)
             self.assertEqual(usage_report.ms_to_calendar_date(start_ms, "Asia/Shanghai"), expected)
-            state = result["source_status"]["cursor"]
+            state = result["sources"]["cursor"]
             self.assertEqual((state["status"], state["last_event_day"]), ("fresh", "2026-10-10"))
         result, _ = self.collect_cursor_window(complete=False, events=[{
             "date": "2026-11-15", "tokens": 2000,
         }])
-        state = result["source_status"]["cursor"]
+        state = result["sources"]["cursor"]
         self.assertEqual((state["window_end"], state["last_event_day"]), ("2026-11-10", "2026-10-10"))
-        self.assertEqual(result["cursor_mutable_from"], "2026-11-10")
-        self.assertEqual(next(t["total_tokens"] for t in result["tools"] if t["tool"] == "Cursor"), 100)
+        self.assertEqual(result["cursorMutableFrom"], "2026-11-10")
+        self.assertEqual(sum(m["tokens"] for r in result["days"] for m in r["models"] if m["family"] == "Cursor"), 100)
 
     def test_full_cursor_queries_respect_frozen_totals_and_reprice_old_ledgers(self):
         corrected = [{"date": "2026-10-09", "tokens": 100, "cost": 1.5, "input": 100}]
@@ -737,7 +737,7 @@ class CursorReconciliationTests(unittest.TestCase):
             with self.subTest(options=options):
                 result, start_ms = self.collect_cursor_window(events=corrected, **options)
                 self.assertIsNone(start_ms)
-                self.assertEqual(next(t["cost"] for t in result["tools"] if t["tool"] == "Cursor"), expected_cost)
+                self.assertEqual(sum(m["cost"] for r in result["days"] for m in r["models"] if m["family"] == "Cursor"), expected_cost)
 
     def test_cursor_http_error_is_redacted_and_bounded(self):
         token = "secret-access-token"

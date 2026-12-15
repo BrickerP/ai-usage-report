@@ -7,33 +7,32 @@
   </picture>
 </a>
 
-A personal AI usage yearbook for **Codex, Claude Code, Cursor and the model families used through One API**, backed by the existing multi-Mac collector. The Svelte 5 + TypeScript interface uses native SVG and D3 scales/shapes, with an editorial paper-and-ink layout. It loads the complete published `usage.json` at runtime; no date range or usage snapshot is baked into the page.
+[Open the yearbook](https://brickerp.github.io/ai-usage-report/) to explore
+daily tokens and estimated cost by tool, family and model. The initial view
+covers 90 days. All opens a monthly chart. Choose a bucket to inspect its dates,
+or open the sortable breakdown and select a model.
 
-Explore All, 7/30/90 calendar days, or custom dates; select tools and exact models; inspect dates with the chart, keyboard or date index. Token categories, estimated costs, model details, source freshness and the paginated exact ledger remain available. Missing records remain unavailable rather than zero. See [DESIGN.md](DESIGN.md) for the UI contract.
+The site reads `usage.json` on demand. Export an interactive HTML copy with the
+complete snapshot and current view, or download only the filtered daily records
+as CSV. See [DESIGN.md](DESIGN.md) for the ledger fields and interaction contract.
 
-Live site: https://brickerp.github.io/ai-usage-report/
+## Collect and publish
 
-Supports **multiple Macs**: each machine writes `public/machines/<id>.json`; publish merges them (SUM for local tools; Cursor from account API).
-
-## Quick start (one Mac)
+Each publisher needs a stable machine ID, its local session records, and a signed-in
+Chrome profile for One API. Use a dedicated checkout of the main branch.
 
 ```bash
-git clone https://github.com/BrickerP/ai-usage-report.git
-cd ai-usage-report
-npm install
-
-# Dev UI against public/usage.json
-npm run dev
-
-# Refresh data from this machine (needs Codex rollout logs + Cursor session + signed-in Chrome)
-export AI_USAGE_MACHINE_ID=mac-home          # unique per Mac
+export AI_USAGE_MACHINE_ID=mac-home
 export AI_USAGE_TIMEZONE=Asia/Shanghai
 npm run collect
-
-# Build the static site and both README SVG cards into docs/
-npm run build
-npm run preview
 ```
+
+`npm run collect` updates the local fragment and the merged ledger. To collect
+and publish in one operation, run `npm run publish:pages`. The publisher uses
+Python and Node.js with their standard libraries. GitHub Actions installs the
+locked Playwright dependency and generates the Pages artifact. The build
+step is `npm run build`. To inspect a downloaded artifact, serve its directory
+over HTTP. A downloaded HTML archive opens directly from disk.
 
 ## GitHub Profile card
 
@@ -50,59 +49,26 @@ The build emits fixed light and dark SVG files instead of running a dynamic card
 
 The cards intentionally show only the dynamically computed recorded-token total, date span, cache disclosure, and a weekly stacked Skyline. Spend, models, machines, rankings, and runtime theme endpoints stay on the full page or out of the public card.
 
-## Two Macs (recommended)
+## Multiple Macs
 
-On **each** Mac, set a different machine id (launchd / shell profile):
+1. Each Mac writes its Codex and external-key observations to
+   `public/machines/<id>.json` before any network operations. Reconciliation keeps
+   older finalized rows and higher prior values when a scan is incomplete.
+2. The publisher pulls the latest remote data, then fetches a complete 31-day
+   One API snapshot. It prices external-key calls in the same window and preserves
+   older gateway observations.
+3. Cursor refreshes from the earliest of the mutable boundary, the last verified
+   date and yesterday. Initial collection and pricing upgrades request full history.
+4. The collector writes `public/usage.json`. The publisher refreshes both README
+   cards, commits the data and pushes. If a second Mac published first, it pulls,
+   reconciles the latest window and regenerates the cards.
+5. GitHub Actions verifies the collector and the browser UI before deploying
+   main to Pages. A pull request produces a downloadable preview. Its build
+   identity is in `build.json`. The `docs/` directory exists only as build output.
 
-```bash
-export AI_USAGE_MACHINE_ID=mac-home     # other Mac: mac-office
-export AI_USAGE_TIMEZONE=Asia/Shanghai
-```
-
-Then either:
-
-```bash
-bash scripts/publish.sh
-# or
-npm run publish:pages
-```
-
-What happens:
-
-1. Collect this Mac into the durable ledger `public/machines/<your-id>.json`
-   (Codex rollouts, plus OpenCode calls made with external One API keys)
-   - **First run** on a machine: seed full local history once
-   - **Later runs**: re-read `mutable_from` through today, then keep yesterday + today open
-   - If the Mac was off for days, the old boundary remains and every missed day is recovered
-   - A lower source snapshot is never allowed to overwrite the stored high-water value
-2. `git pull --rebase` — pick up the other Mac’s fragment and latest account snapshots
-3. After the pull, fetch and atomically cache the One API account's usage
-   statistics for the last 31 calendar days (one request; a login outage shorter
-   than the window heals on the next successful run). Add every Mac's external-key
-   rows for the same window, then keep the Codex model family and Claude model
-   family in their own series (Codex appends onto the local Codex series; Claude
-   rebuilds the Claude Code series), and retain only residual non-GPT/Codex and
-   non-Claude models in the One API series; preserve the complete prior model
-   timeline outside that window
-4. Refresh Cursor from the earliest of its open reconciliation date, last verified coverage date, and yesterday in the report timezone. Initial collection and pricing upgrades fetch full history. Complete queries cover days with zero events. The latest activity date is tracked separately.
-5. SUM local tools across all fragments and reconcile each account-level source by
-   its latest complete snapshot → write `public/usage.json`
-6. Build + commit + push
-7. If push races the other Mac: pull → **re-merge** → rebuild → push again
-
-`usage.json.source_status` records refresh health separately from the aggregate
-`generated_at`. A failed account-level refresh keeps the last known good values,
-but the page shows the affected source as stale or failed instead of implying that
-every source was refreshed successfully.
-
-The GitHub Actions pipeline runs the collector regression suite, frontend data tests,
-Svelte/TypeScript checks, production build and Playwright browser checks before
-deploying the main branch to GitHub Pages. Browser checks cover desktop and mobile,
-scope totals, date ranges, models, deep links and exact records. Production build
-artifacts and failed-browser evidence are retained for seven days. Agent code changes
-are pushed through a CR for remote compilation; no local build is required.
-
-Same launchd schedule on both Macs is fine; a push collision just triggers re-merge.
+`sources` records the last attempt, last success, coverage end, lag and error
+for each source independently of `generatedAt`. Failed requests preserve
+known usage. Inspect Data coverage for the dates behind a comparison.
 
 ### Merge rules
 
@@ -110,7 +76,7 @@ Same launchd schedule on both Macs is fine; a push collision just triggers re-me
 |------|------|
 | Codex | Per-machine durable fragment; dates before `mutable_from` are frozen, the open window is re-collected from `~/.codex` rollout JSONL; report = SUM across `machines/*.json` **plus the One API gateway's Codex model family** (additive append, no dedup). A fragment marked `retired` remains in historical totals but is excluded from active freshness and hostname checks |
 | Claude Code | Account-level; rebuilt from the One API gateway's Claude model family (plus external-key rows). The payload keeps that family's daily series, so the One API window replaces only its own days and older gateway days keep their model tokens; days before the gateway series stay frozen; do not SUM across Macs |
-| Cursor | Account-level; dates before `cursor_mutable_from` are frozen, the open window is refreshed; do not SUM across Macs |
+| Cursor | Account-level; dates before `cursorMutableFrom` are frozen, the open window is refreshed; do not SUM across Macs |
 | One API | Account-level residual gateway series; collect after pull, keep the GPT/Codex model family in a dedicated `codex` series and the Claude family in the `claude` series, replace only a complete 31-day statistics window, and keep prior history on authentication failure or an incomplete response. Local Comate history is retained here only for dates without gateway coverage |
 | External One API keys | Slot 1 belongs to the account in Chrome. Each additional slot must belong to a different account from slot 1. Each Mac meters those calls locally (`oneapi_key2` in its fragment); the merge SUMs every Mac's rows for the One API window and adds them to the same model families, with quota estimated from this account's own quota per token for that model |
 
@@ -119,16 +85,14 @@ The non-overlap rule assumes Cursor reports its own cloud usage and
 If Cursor is later pointed at a custom OpenAI-compatible gateway, revalidate the
 boundary before combining Cursor and One API totals.
 
-One-time migration: `public/machines/legacy-other-mac.json` holds pre-multi-mac Codex/Claude history from the old single-Mac `usage.json`. After the other Mac publishes its own `machines/<id>.json`, delete the legacy file and re-publish once.
-
-`--force-reseed` rebuilds a machine fragment from scratch (breaks freeze — only use if you intentionally want to replace that Mac’s ledger).
+Use `--force-reseed` only to deliberately replace the chosen Mac’s fragment.
 
 ## Flags
 
 `publish.sh`:
 
-- `--skip-collect` — rebuild UI only
-- `--skip-push` — local build only
+- `--skip-collect` — regenerate the cards from the existing ledger
+- `--skip-push` — refresh data and cards without pushing
 - `--backfill-codex-cache` — one-time migration for this Mac's frozen Codex cache-read breakdown
 
 Collector (`npm run collect` / Python):
@@ -137,9 +101,11 @@ Collector (`npm run collect` / Python):
 - `--machines-dir` (default `public/machines`)
 - `--no-merge` — write this Mac’s fragment only
 - `--merge-only` — re-merge existing fragments + Cursor API (used after push conflict)
-- `--collect-local-only` — atomically capture this Mac before any GitHub/build work. Detailed local session indexes are available separately through `scripts/local_ai_usage_records.py`.
+- `--collect-local-only` — atomically capture this Mac before any GitHub work. Detailed local session indexes are available separately through `scripts/local_ai_usage_records.py`.
 - `--cursor-full-history` — query the full Cursor event history for reconciliation, retaining the usual protections for frozen days
 - `--today` — print today’s table
+- `--out <path.html>` — write a self-contained copy of the same ledger UI
+- `--png <path.png>` — capture the report supplied to `--out`
 - `--backfill-codex-cache` — derive frozen cache read as `total - input - output`
 - `--dry-run` — validate that migration without writing files
 
@@ -180,12 +146,9 @@ Do not use `--force-reseed` for this migration.
 
 | Path | Role |
 |------|------|
-| `src/` | Astryx + React report UI |
-| `public/usage.json` | Merged daily series for the UI |
-| `src/App.svelte` | Editorial interface, selection state and canonical URLs |
-| `src/components/UsageChart.svelte` | Responsive SVG token/cost charts with D3 scales |
-| `src/lib/report.ts` | Calendar ranges, tool/model scopes, token parts and exact records |
-| `src/lib/pattern.ts` | Data-derived usage patterns and first/record/last bookmarks |
+| `src/ledger/` | Shared HTML template, browser logic and styles |
+| `public/usage.json` | Published calendar and model ledger |
+| `scripts/ledger_site.py` | Assemble the Pages UI or embed the ledger for offline use |
 | `public/ai-usage-card-{light,dark}.svg` | Generated static GitHub README cards |
 | `public/machines/<id>.json` | Per-Mac Codex fragment, external-key OpenCode usage, and one-time local Comate history |
 | `scripts/generate_readme_cards.mjs` | Dynamic summary + weekly Skyline SVG generator |
@@ -199,8 +162,7 @@ Do not use `--force-reseed` for this migration.
 | `scripts/opencode_oneapi_models.v1.json` | OpenCode model IDs whose One API log name differs |
 | `scripts/comate_usage.py` | Local Comate session parser |
 | `scripts/machine_fragments.py` | Fragment I/O + SUM merge |
-| `scripts/legacy_report_renderer.py` | Legacy `--out` / `--png` report rendering |
-| `scripts/publish.sh` | Pull → collect → build → push (+ re-merge on conflict) |
+| `scripts/publish.sh` | Capture, pull, merge, generate cards and push |
 | `docs/` | Built GitHub Pages output |
 
 ## Data sources
@@ -246,17 +208,14 @@ Do not use `--force-reseed` for this migration.
   Anthropic standard rates (short-context rates for GPT; GPT-5.6 Sol at its regular
   rate, not its temporary promotion). Each publish prices every Codex and Claude
   model that has persisted input, output, and cache tokens, on every stored day,
-  from every Mac and the gateway. Cache pricing uses the components returned by the gateway. Models without a list price, and days stored without
-  per-model tokens, keep their recorded collector estimate or gateway charge with
-  explicit `legacy`/`unpriced` provenance.
-  Cursor uses its account API. One API shows the gateway's actual charge for its
-  other models: quota converted at 250,000 units/CNY and estimated at the pinned
-  0.14 USD/CNY rate. The `oneapi` payload keeps the gateway charge for the Claude
-  and Codex families too, and the cost note states the latest window's total.
-  External-key quota is an estimate: tokens times this account's quota per token for
-  the same model in the same window (OpenCode's own key-1 calls, which carry no
-  source header, else the model's calls from any source); gateway model rows that
-  include it carry `pricing_provenance: oneapi-estimated`.
+  from every Mac and the gateway. Days without component data retain their
+  recorded estimate. Cursor uses dashboard charges. One API quota converts at
+  250,000 units per yuan. The USD estimate for residual families uses a fixed
+  0.14 USD/CNY rate.
+  Each model stores `gateway` for primary-account quota and `external` for
+  estimated external-key charges, both in CNY. The latter uses the primary
+  account's OpenCode rate per token for that model in the same window, or
+  the observed model rate across sources if no OpenCode rate exists.
 
 The collector resolves OpenCode names against model IDs observed in gateway
 statistics across the ledger. Exact names win. Case, Unicode width, spaces, underscores and
@@ -291,16 +250,9 @@ python3 scripts/usage_pipeline.py --json-out public/usage.json \
   --merge-only --oneapi-days 100 --oneapi-cache-path /tmp/oneapi-100.json
 ```
 
-The overview groups the residual One API models by family, including new
-model prefixes as they appear. Use `?family=gemini&range=30` for one family
-or append `&model=gemini-4-neon` for a specific model. The `?tool=oneapi`
-subtotal covers the same families once, excluding the GPT and Claude series.
-
-Each published daily row carries model breakdowns. The yearbook aggregates the
-selected calendar window; tool and model selection updates the chart, precise totals,
-URL and accessible status together. The complete model index retains exact tokens,
-share and cost. Model token parts are not fabricated: classification remains at tool
-level, with Codex reasoning explicitly treated as a subset of output.
+To share a selection, use a URL such as
+[`#p=30&family=Gemini&model=gemini-4-neon`](https://brickerp.github.io/ai-usage-report/#p=30&family=Gemini&model=gemini-4-neon).
+The archived HTML preserves the view even without the URL fragment.
 
 ## launchd
 
@@ -323,7 +275,7 @@ Recommended LaunchAgent settings:
 
 `publish.sh` captures the machine-local fragment **before** Git fetch/pull, then
 pulls, collects the complete One API account window, refreshes Cursor, merges,
-builds, and pushes. If GitHub or the build is down, `launchd-run.sh` retries the
+regenerates the cards and pushes. If GitHub is unavailable, `launchd-run.sh` retries the
 complete pipeline without losing the local
 snapshot. Every run refreshes at least today + yesterday, while an older persisted
 boundary expands the recovery window across any missed days. Local source logs
@@ -332,13 +284,13 @@ collector can reconstruct records that were deleted before they were ever read.
 
 Run the LaunchAgent from a dedicated publisher clone. The publisher refuses to
 switch branches or abort an in-progress Git operation. After the local snapshot
-is durable but before pull/build/commit, it non-interactively reads the configured
+is durable but before pulling and committing, it non-interactively reads the configured
 Git credential for `origin` and verifies repository write access with a
 no-mutation dry run to a unique probe ref. It does not infer authentication
 identity from the credential username. The real push uses the ordinary Git
 credential helper; the publisher does not invoke `gh` directly or print the
 stored password.
-Only generated report artifacts are staged. Source-code releases should be
+The publisher stages only the ledger, machine fragments and README cards. Source-code releases should be
 committed separately from scheduled data refreshes.
 
 Required env:

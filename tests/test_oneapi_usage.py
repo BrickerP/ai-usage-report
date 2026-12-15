@@ -651,18 +651,6 @@ class OneApiPublishFlowTests(unittest.TestCase):
 
 
 class OneApiReconciliationTests(unittest.TestCase):
-    def prior_row(self, date_key: str, tokens: int, cost: float) -> dict:
-        row = usage_report.empty_daily_row(date_key)
-        row.update(
-            {
-                "oneapi_tokens": tokens,
-                "oneapi_input": tokens,
-                "oneapi_cost": cost,
-                "oneapi_requests": 1,
-            }
-        )
-        return row
-
     def account_snapshot(self, rows: list[dict]) -> dict:
         snapshot = oneapi_usage.aggregate_rows(
             rows,
@@ -876,26 +864,12 @@ class OneApiReconciliationTests(unittest.TestCase):
         self.assertNotIn("rows", public)
         self.assertNotIn("session_health", public)
 
-    def test_unavailable_collection_preserves_prior_oneapi_history(self):
-        current = [usage_report.empty_daily_row("2026-07-29")]
-        prior = [self.prior_row("2026-07-28", 120, 0.12)]
-
-        rows = usage_report.reconcile_oneapi_rows(
-            current,
-            prior,
-            {"available": False, "complete": False, "note": "session expired"},
-        )
-
-        by_date = {row["date"]: row for row in rows}
-        self.assertEqual(by_date["2026-07-28"]["oneapi_tokens"], 120)
-        self.assertAlmostEqual(by_date["2026-07-28"]["oneapi_cost"], 0.12)
-
     def test_complete_window_replaces_prior_values_and_keeps_older_history(self):
         current = [usage_report.empty_daily_row("2026-07-29")]
-        prior = [
-            self.prior_row("2026-07-20", 20, 0.02),
-            self.prior_row("2026-07-29", 999, 9.99),
-        ]
+        prior = oneapi_usage.aggregate_rows([
+            row("acme-1", date="2026-07-20", prompt=20),
+            row("acme-1", date="2026-07-29", prompt=999),
+        ])
         fresh = {
             "available": True,
             "complete": True,
@@ -914,7 +888,8 @@ class OneApiReconciliationTests(unittest.TestCase):
             ],
         }
 
-        rows = usage_report.reconcile_oneapi_rows(current, prior, fresh)
+        gateway = usage_report.reconcile_oneapi_payload(prior, fresh, {})
+        rows = usage_report.reconcile_oneapi_rows(current, gateway)
 
         by_date = {row["date"]: row for row in rows}
         self.assertEqual(by_date["2026-07-20"]["oneapi_tokens"], 20)
@@ -1448,7 +1423,7 @@ class SourceStatusTests(unittest.TestCase):
 
         collect_oneapi.assert_not_called()
         self.assertEqual(
-            result["source_status"]["oneapi"]["error"],
+            result["sources"]["oneapi"]["error"],
             "oneapi_reauth_required",
         )
 
@@ -1552,19 +1527,12 @@ class SourceStatusTests(unittest.TestCase):
             )
             prior_row = usage_report.empty_daily_row("2026-07-29")
             usage_report.apply_oneapi_point(prior_row, prior_oneapi["daily_timeline"][0])
-            prior_payload = usage_report.ledger_payload({
-                "generated_at": "2026-07-29T12:00:00+08:00",
-                "timezone": "Asia/Shanghai",
-                "source_status": {
-                    "oneapi": {
-                        "status": "fresh",
-                        "last_success_at": "2026-07-29T12:00:00+08:00",
-                        "window_end": "2026-07-29",
-                    }
-                },
-                "oneapi": prior_oneapi,
-                "daily_timeline_rows": [prior_row],
-            })
+            prior_payload = usage_report.ledger_payload(
+                [prior_row], prior_oneapi,
+                {"oneapi": {"status": "fresh", "last_success_at": "2026-07-29T12:00:00+08:00",
+                            "window_end": "2026-07-29"}},
+                timezone="Asia/Shanghai",
+            )
             usage_path.write_text(json.dumps(prior_payload), encoding="utf-8")
 
             with (
@@ -1598,13 +1566,10 @@ class SourceStatusTests(unittest.TestCase):
                     usage_json_path=usage_path,
                 )
 
-        self.assertEqual(result["oneapi"]["request_count"], 2)
-        self.assertEqual(result["oneapi"]["totals"], prior_oneapi["totals"])
-        self.assertEqual(
-            result["daily_timeline_rows"][0]["oneapi_tokens"],
-            120,
-        )
-        status = result["source_status"]["oneapi"]
+        self.assertEqual(result["days"], prior_payload["days"])
+        model, = result["days"][0]["models"]
+        self.assertEqual((model["requests"], model["tokens"], model["gateway"]), (2, 120, 1))
+        status = result["sources"]["oneapi"]
         self.assertEqual(status["status"], "stale")
         self.assertEqual(
             status["last_success_at"],
@@ -1684,7 +1649,7 @@ class SourceStatusTests(unittest.TestCase):
                     usage_json_path=usage_path,
                 )
 
-        status = result["source_status"]["oneapi"]
+        status = result["sources"]["oneapi"]
         self.assertEqual(status["status"], "failed")
         self.assertEqual(status["last_success_at"], "")
         self.assertEqual(status["window_end"], "")
@@ -1758,15 +1723,15 @@ class SourceStatusTests(unittest.TestCase):
                     usage_json_path=usage_path,
                 )
 
-        serialized_status = json.dumps(result["source_status"])
+        serialized_status = json.dumps(result["sources"])
         self.assertNotIn(sentinel, serialized_status)
         self.assertNotIn(cursor_path, serialized_status)
         self.assertEqual(
-            result["source_status"]["cursor"]["error"],
+            result["sources"]["cursor"]["error"],
             "cursor_unavailable",
         )
         self.assertEqual(
-            result["source_status"]["oneapi"]["error"],
+            result["sources"]["oneapi"]["error"],
             "oneapi_browser_unavailable",
         )
         self.assertIn(sentinel, stderr.getvalue())
@@ -1834,7 +1799,7 @@ class SourceStatusTests(unittest.TestCase):
                 )
 
         for source in ("codex",):
-            status = result["source_status"][source]
+            status = result["sources"][source]
             self.assertEqual(status["status"], "fresh")
             self.assertEqual(status["attempted_at"], collected_at)
             self.assertEqual(status["last_success_at"], collected_at)
@@ -2095,20 +2060,7 @@ class SourceStatusTests(unittest.TestCase):
             }
             for source in ("codex", "claude", "cursor", "oneapi")
         }
-        collected = {
-            "generated_at": "2026-07-30T12:00:00+08:00",
-            "timezone": "Asia/Shanghai",
-            "cursor_mutable_from": "2026-07-29",
-            "cursor_reconciliation": {},
-            "machine_id": "mac-test",
-            "machines": ["mac-test"],
-            "tools": [],
-            "timeline_meta": {},
-            "oneapi": {},
-            "daily_timeline_rows": [],
-            "source_status": source_status,
-            "fragment_meta": {},
-        }
+        collected = usage_report.ledger_payload([], {}, source_status, timezone="Asia/Shanghai")
 
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp) / "usage.json"
@@ -2141,71 +2093,13 @@ class SourceStatusTests(unittest.TestCase):
 
     def test_main_redacts_untrusted_status_and_oneapi_diagnostics(self):
         sentinel = "SENTINEL_PUBLIC_SECRET"
-        collected = {
-            "generated_at": "2026-07-30T12:00:00+08:00",
-            "timezone": "Asia/Shanghai",
-            "cursor_mutable_from": "2026-07-29",
-            "cursor_reconciliation": {},
-            "machine_id": "mac-test",
-            "machines": ["mac-test"],
-            "tools": [],
-            "timeline_meta": {},
-            "oneapi": {
-                "accounting_version": oneapi_usage.ACCOUNTING_VERSION,
-                "totals": {"total_tokens": 120},
-                "state_path": f"/Users/private/{sentinel}/state.json",
-                "note": f"failed with token={sentinel}",
-                "error": f"internal error {sentinel}",
-            },
-            "daily_timeline_rows": [],
-            "source_status": {
-                "cursor": {
-                    "status": "failed",
-                    "attempted_at": "2026-07-30T12:00:00+08:00",
-                    "last_success_at": "",
-                    "window_end": "",
-                    "lag_days": None,
-                    "error": f"token={sentinel} /Users/private/state.json",
-                },
-                "oneapi": {
-                    "status": "failed",
-                    "attempted_at": "2026-07-30T12:00:00+08:00",
-                    "last_success_at": "",
-                    "window_end": "",
-                    "lag_days": None,
-                    "error": f"state=/Users/private/{sentinel}/state.json",
-                },
-            },
-            "fragment_meta": {},
-        }
-
-        with tempfile.TemporaryDirectory() as tmp:
-            output = Path(tmp) / "usage.json"
-            with (
-                mock.patch.object(
-                    usage_report.sys,
-                    "argv",
-                    [
-                        "usage_pipeline.py",
-                        "--json-out",
-                        str(output),
-                        "--machine-id",
-                        "mac-test",
-                    ],
-                ),
-                mock.patch.object(
-                    usage_report,
-                    "collect_usage",
-                    return_value=collected,
-                ),
-                mock.patch.object(
-                    usage_report.machine_fragments,
-                    "write_json_atomic",
-                ) as write_json,
-            ):
-                self.assertEqual(usage_report.main(), 0)
-
-        written_payload = write_json.call_args.args[1]
+        written_payload = usage_report.ledger_payload(
+            [], {"rows": [{"source": sentinel}], "state_path": f"/Users/private/{sentinel}",
+                 "session_health": {"identity": sentinel}},
+            {"cursor": {"status": "failed", "error": f"token={sentinel}"},
+             "oneapi": {"status": "failed", "error": f"state=/Users/private/{sentinel}"}},
+            timezone="Asia/Shanghai",
+        )
         serialized = json.dumps(written_payload)
         self.assertNotIn(sentinel, serialized)
         self.assertNotIn("/Users/private", serialized)

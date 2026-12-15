@@ -159,6 +159,8 @@ test('90-day metrics and chart share a paired calendar with unobtrusive gaps', a
   assert.ok(await graph.getAttribute('aria-label'))
   const svg = graph.locator('svg[role=img]')
   assert.ok(await svg.getAttribute('aria-label'))
+  const ticks = await svg.locator('text.date-tick').evaluateAll(nodes => nodes.map(node => node.dataset.date))
+  assert.ok(ticks.length > 1 && ticks.every(stamp => ['01', '15'].includes(stamp.slice(-2))))
   assert.match(await svg.textContent(), /TOKENS/i)
   assert.match(await svg.textContent(), /COST.*USD/i)
   assert.ok(await svg.locator('g rect[fill]').count() >= 89, 'expected stacked token bars')
@@ -195,6 +197,8 @@ test('All normalizes impossible daily links, custom and empty windows stay bound
   await open(page, '#p=all&g=day')
   assert.equal(view(page).get('p'), 'all')
   assert.ok(!view(page).has('g'))
+  assert.equal(await page.locator('#rank .changecell').count(), 0)
+  assert.equal(await page.locator('#rank .delta').count(), 0)
   const daily = page.locator('[data-grain=day]')
   assert.ok(await daily.isDisabled())
   assert.ok(await daily.getAttribute('title'))
@@ -276,6 +280,48 @@ test('coverage respects failed sources and shows report time in its own zone', a
   assert.match(oneapi, /oneapi_reauth_required/)
   await page.keyboard.press('Escape')
   assert.ok(await dlg.isHidden())
+})
+
+test('a filtered model row opens the same subtotal, even from the monthly view', async page => {
+  await open(page, '#p=all&g=day&by=cost&day=' + end)
+  assert.ok(!view(page).has('g') && !view(page).has('day'))
+  await page.locator('#history summary').click()
+  await page.locator('#filter').fill('Neon')
+  await page.locator('#records button.rec').first().click()
+  assert.equal(view(page).get('model'), 'gemini-4-neon')
+  assert.equal(view(page).get('family'), 'Gemini')
+  assert.equal(view(page).get('day'), end)
+  assert.match(await page.locator('#dayValues').innerText(), /400/)
+  assert.equal(await page.locator('[data-grain=day]').getAttribute('aria-pressed'), 'true')
+})
+
+test('dates before gateway coverage are missing and observed early usage survives', async page => {
+  const data = structuredClone(fixture)
+  data.gatewayStart = day(end, -2)
+  for (const row of data.days) {
+    if (row.date < data.gatewayStart && row.date !== day(end, -4)) {
+      row.models = row.models.filter(m => m.family !== 'Gemini')
+      delete row.byFamilyCache.Gemini
+    }
+  }
+  await open(page, '#p=7&family=Gemini', data)
+  await metric(page, 0, 4 * 600)
+  assert.match(await page.locator('#comparison').innerText(), /4.*7/)
+})
+
+test('known USD totals keep their comparison, unmatched prices never appear as new spend', async page => {
+  const data = structuredClone(fixture)
+  for (const row of data.days) {
+    if (row.date >= day(end, -59) && row.date <= day(end, -30)) {
+      row.models[0].unpriced = true
+      row.models[0].cost = 0
+    }
+  }
+  data.days.at(-1).models[1].unpriced = true
+  await open(page, '#p=30&by=cost', data)
+  assert.match(await page.locator('#metrics .metric').nth(1).innerText(), /vs /)
+  const codex = page.locator('#rank .row').filter({ hasText: 'Codex' })
+  assert.equal(await codex.locator('.delta').innerText(), '—')
 })
 
 test('daily records paginate calendar dates and export all matches including missing dates', async page => {

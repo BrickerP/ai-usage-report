@@ -49,11 +49,22 @@
                 searchKey(m.family + ' ' + m.name).includes(needle))),
       )
       if (filterModels && !models.length) continue
+      // Only move the detail view to a scope that reproduces this exact subtotal.
+      let focus
+      if (filterModels) {
+        const { family, name } = models[0]
+        const matchesFamily = models.every((m) => m.family === family) &&
+          models.length === d.models.filter((m) => m.family === family).length
+        if (!state.model && matchesFamily && (models.length > 1 || searchKey(family) === needle)) {
+          focus = { family, model: '' }
+        } else if (models.length === 1) {
+          focus = { family, model: name }
+        }
+      }
       let v
       if (!filterModels) v = total([d])
-      else if (!state.model && models.every((m) => searchKey(m.family) === needle)) {
-        v = total([d], models[0].family, '')
-      } else {
+      else if (focus) v = total([d], focus.family, focus.model)
+      else {
         const tokens = sum(models, (m) => m.tokens)
         const cache = models.some((m) => m.tokens && m.cache == null) ? null : sum(models, (m) => m.cache)
         v = {
@@ -66,7 +77,7 @@
       }
       const amount = (field) => (models.some((m) => m[field] != null) ? sum(models, (m) => m[field]) : null)
       const names = filterModels ? models.map((m) => m.name) : []
-      recordEntries.push({ day, v, names, gateway: amount('gateway'), external: amount('external') })
+      recordEntries.push({ day, v, names, focus, gateway: amount('gateway'), external: amount('external') })
     }
 
     const n = recordEntries.length
@@ -95,17 +106,20 @@
       ? '<div class="rec kicker"><span>Date</span><span>Tokens</span><span>Est. cost</span><span>Cache</span></div>' +
         recordEntries
           .slice(offset, offset + pageSize)
-          .map(({ day, v, names }) => {
+          .map(({ day, v, names, focus }) => {
+            const target = focus
+              ? ` data-record-family="${esc(focus.family)}" data-record-model="${esc(focus.model)}"`
+              : names.length ? ' data-full-day' : ''
             const note = !v
               ? 'No record'
-              : names.length === 1
-                ? visibleName(names[0])
+              : focus
+                ? visibleName(focus.model || focus.family)
                 : names.length
-                  ? names.length + ' matching models'
+                  ? names.length + ' matching models · opens full day'
                   : partialDay(day)
                     ? 'Partial day'
                     : ''
-            return `<button class="rec" data-day="${day}"><span>${day}${note ? '<small class="matchLabel">' + esc(note) + '</small>' : ''}</span><span>${v ? number(v.tokens) : '—'}</span><span>${v ? fee(v) : '—'}</span><span>${v ? percent(v.ratio) : '—'}</span>${icon('right')}</button>`
+            return `<button class="rec" data-day="${day}"${target}><span>${day}${note ? '<small class="matchLabel">' + esc(note) + '</small>' : ''}</span><span>${v ? number(v.tokens) : '—'}</span><span>${v ? fee(v) : '—'}</span><span>${v ? percent(v.ratio) : '—'}</span>${icon('right')}</button>`
           })
           .join('')
       : '<p class="recEmpty" role="status">No matching records. Try another date, family or model.</p>'

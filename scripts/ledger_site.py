@@ -33,7 +33,6 @@ def build_site() -> None:
         shutil.copyfile(public / name, dest / name)
 
 
-
 def chrome_path() -> str:
     candidates = [
         "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
