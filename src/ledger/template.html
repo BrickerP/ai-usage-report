@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Compute Ledger · Usage &amp; cost</title>
+<meta name="color-scheme" content="light dark">
+<style>
+/*STYLES*/
+</style>
+</head>
+<body>
+<div id="paper"></div>
+<div id="notice" role="status">Reading the ledger…</div>
+<main hidden>
+<header>
+  <div class="brand"><svg id="seal" width="45" height="45" viewBox="-25 -25 50 50" aria-hidden="true"></svg><h1>The Compute Ledger</h1></div>
+  <div class="pub">
+    <button class="stamp" id="stamp" data-action="sources" aria-label="Source freshness"></button>
+    <label class="theme-picker">
+      <svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10 2.5A7.5 7.5 0 0 0 10 17.5Z" fill="currentColor"/></svg>
+      <select id="theme" aria-label="Color theme" title="Color theme">
+        <option value="system">System</option>
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
+      </select>
+    </label>
+    <button data-action="about" class="method aboutBtn" aria-label="Methodology"><i data-icon="book"></i><span>Methodology</span></button>
+    <button data-action="export" class="method exportBtn" aria-label="Export"><i data-icon="download"></i><span>Export</span><i data-icon="down"></i></button>
+  </div>
+</header>
+<div class="filters">
+  <div class="scope">
+    <button class="pick" data-action="choose" id="pick" aria-haspopup="dialog"></button>
+    <button id="clear" data-action="resetScope" title="Return to all usage" aria-label="Clear filter"><i data-icon="close"></i></button>
+    <button id="comparison" data-action="sources"></button>
+  </div>
+  <div class="controls">
+    <div class="range">
+      <button data-action="prior" class="mini" title="Previous period" aria-label="Previous period"><i data-icon="left"></i></button>
+      <button id="dates" data-action="custom"></button>
+      <button data-action="next" class="mini" title="Next period" aria-label="Next period"><i data-icon="right"></i></button>
+    </div>
+    <div class="switch" id="periods" aria-label="Time range">
+      <button data-period="7">7D</button><button data-period="30">30D</button><button data-period="90">90D</button><button data-period="all">All</button>
+      <button data-action="custom" id="custom-btn" aria-label="Choose custom dates"><i data-icon="calendar"></i><span>Custom</span></button>
+    </div>
+  </div>
+</div>
+<section class="metrics" id="metrics" aria-label="Usage summary"></section>
+<div id="warnings" hidden></div>
+<section class="figure">
+  <div class="fighead">
+    <button id="backrange" class="mini" data-action="backrange" aria-label="Return to previous range" hidden><i data-icon="left"></i></button>
+    <h2>Usage &amp; cost</h2>
+    <span id="average"></span>
+    <div class="switch mode" id="grain" aria-label="Group chart by">
+      <button data-grain="day">Day</button>
+      <button data-grain="week">Week</button>
+      <button data-grain="month">Month</button>
+    </div>
+  </div>
+  <div class="legend" id="legend"></div>
+  <div class="chartwrap" id="graph" tabindex="0" role="group" aria-label="Token bars and estimated cost line. Use arrow keys to inspect dates and Enter to open."></div>
+  <div class="plotfoot">
+    <button class="peaklink" data-action="peak" id="peak"></button>
+    <button class="peaklink" data-action="expense" id="expense"></button>
+    <button class="exam" data-action="inspect" id="inspectBtn"></button>
+  </div>
+  <section id="inspect" aria-label="Selected date" hidden></section>
+</section>
+<section class="break">
+  <div class="sectionhead">
+    <h2 id="btitle">Breakdown</h2>
+    <div id="insight"></div>
+    <div class="switch mode" id="metricMode" aria-label="Rank by">
+      <button data-mode="tokens"><i data-icon="bars"></i>Tokens</button>
+      <button data-mode="cost"><i data-icon="dollar"></i>Cost</button>
+    </div>
+  </div>
+  <div id="rank"></div>
+  <button class="more" id="more" data-action="more"></button>
+</section>
+<details class="archive" id="usage-details">
+  <summary><i data-icon="bars"></i>Usage details <small>Tokens &amp; pattern</small><i data-icon="down"></i></summary>
+  <dl id="composition"></dl>
+  <p>Output includes reasoning. ≥ marks a reported minimum. A dash means the split is unavailable.</p>
+  <h3>Pattern note</h3>
+  <p id="pattern-note"></p>
+</details>
+<details class="archive" id="history">
+ <summary><i data-icon="table"></i>Daily records <small id="count"></small><i data-icon="down"></i></summary>
+ <div class="records-head"><input id="filter" type="search" aria-label="Filter daily records" placeholder="Search dates or models"><span id="recdates"></span><button data-action="csv" class="method"><i data-icon="download"></i>Export CSV</button></div>
+ <div class="records" id="records"></div>
+ <nav id="record-pages" aria-label="Daily records pages" hidden>
+  <button class="method" data-action="prev-page" aria-label="Previous page">Previous</button>
+  <span id="record-page" aria-live="polite"></span>
+  <button class="method" data-action="next-page" aria-label="Next page">Next</button>
+ </nav>
+</details>
+<footer><button data-action="sources" id="footstamp"></button><button data-action="about" id="note"></button></footer>
+</main>
+<div id="tip" hidden></div>
+<dialog id="modal" aria-labelledby="dlg-title"><div class="dialogTop"><h2 id="dlg-title"></h2><button data-action="close" class="mini" aria-label="Close"><i data-icon="close"></i></button></div><div id="dlg"></div></dialog>
+<script type="application/json" id="payload">__LEDGER_DATA__</script>
+<script id="ledger-loader">
+async function loadPublishedLedger() {
+  const response = await fetch('./usage.json', {cache:'no-store', credentials:'omit'});
+  if (!response.ok) throw Error('Ledger unavailable');
+  return response.json();
+}
+</script>
+<script>
+/*SCRIPT*/
+</script>
+</body></html>

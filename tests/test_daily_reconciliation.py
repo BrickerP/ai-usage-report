@@ -534,7 +534,7 @@ class CursorReconciliationTests(unittest.TestCase):
         self.assertEqual(success["cursor"]["status"], "fresh")
         failure = {"cursor": {"attempted": True, "fresh": False, "error": "cursor_incomplete"}}
         actual = usage_report.reconcile_source_status(
-            {"source_status": success}, failure,
+            {"sources": success}, failure,
             attempted_at="2026-08-01T12:00:00+08:00", today="2026-08-01",
         )
         cursor = usage_report.public_source_status(actual)["cursor"]
@@ -615,12 +615,12 @@ class CursorReconciliationTests(unittest.TestCase):
 
     def test_cursor_cost_source_upgrade_reopens_returned_history_once(self):
         legacy = {
-            "cursor_mutable_from": "2026-07-30",
-            "cursor_pricing_version": "cursor-billed",
+            "cursorMutableFrom": "2026-07-30",
+            "cursorPricingVersion": "cursor-billed",
         }
         upgraded = {
             **legacy,
-            "cursor_pricing_version": usage_report.CURSOR_PRICING_VERSION,
+            "cursorPricingVersion": usage_report.CURSOR_PRICING_VERSION,
         }
 
         self.assertEqual(usage_report.cursor_mutable_from(legacy, "2026-07-31"), "")
@@ -643,23 +643,31 @@ class CursorReconciliationTests(unittest.TestCase):
             (machines / "mac-test.json").write_text(json.dumps({
                 "machine_id": "mac-test", "hostname": "test", "timezone": timezone, "daily": [codex_only],
             }))
-            codex_only["cursor_snapshot_complete"] = False
-            codex_only["cursor_pricing_version"] = "old-test"
-
-            old = usage_report.empty_daily_row("2026-10-09")
-            old.update(cursor_tokens=100, cursor_input=100, cursor_cost=2.0)
+            def cursor_day(stamp, tokens, cost):
+                return {
+                    "date": stamp,
+                    "byFamilyCache": {"Cursor": 0},
+                    "byFamilyCacheWrite": {"Cursor": 0},
+                    "cache": 0,
+                    "models": [{"name": "Legacy unknown", "family": "Cursor", "tokens": tokens,
+                                "cost": cost, "cache": None, "input": None, "output": None,
+                                "cacheRead": None, "cacheWrite": None, "reasoning": None,
+                                "gateway": None, "external": None, "unpriced": False}] if tokens else [],
+                    "cursor": {"input": tokens, "output": 0, "cacheWrite": 0,
+                               "snapshotComplete": bool(tokens), "pricingComplete": True,
+                               "pricingVersion": "old-test"},
+                }
+            old = cursor_day("2026-10-09", 100, 2.0)
             prior = {
-                "daily": [old, codex_only], "timezone": timezone, "cursor_mutable_from": mutable_from,
-                "cursor_pricing_version": price_version,
-                "source_status": {"cursor": {
+                "days": [old, cursor_day("2026-10-10", 0, 0)], "timezone": timezone, "cursorMutableFrom": mutable_from,
+                "cursorPricingVersion": price_version,
+                "sources": {"cursor": {
                     "window_end": coverage, "status": "stale", "last_event_day": "2026-10-10",
                     "last_success_at": "2026-11-11T01:00:00+08:00",
                 }},
             }
             if previous_overlap:
-                old_window_row = usage_report.empty_daily_row("2026-11-16")
-                old_window_row.update(cursor_tokens=5, cursor_input=5, cursor_cost=0.1)
-                prior["daily"].append(old_window_row)
+                prior["days"].append(cursor_day("2026-11-16", 5, 0.1))
             ledger = root / "usage.json"
             ledger.write_text(json.dumps(prior))
             response = {
@@ -670,7 +678,7 @@ class CursorReconciliationTests(unittest.TestCase):
                 mock.patch.object(usage_report, "local_today", return_value="2026-11-23"),
                 mock.patch.object(usage_report, "fetch_cursor_usage", return_value=response) as fetch,
                 mock.patch.object(usage_report, "collect_local_machine", return_value={
-                    "today": "2026-11-23", "fragment_meta": {}, "codex_summary": {"tool": "Codex"}, "comate": {},
+                    "today": "2026-11-23", "fragment_meta": {}, "comate": {},
                 }),
                 mock.patch.object(
                     usage_report.oneapi_usage,
@@ -694,13 +702,13 @@ class CursorReconciliationTests(unittest.TestCase):
                     }],
                 )
                 self.assertEqual(start_ms, 1_794_240_000_000)  # 2026-11-10 00:00 +08:00
-                cursor = next(t for t in result["tools"] if t["tool"] == "Cursor")
-                self.assertEqual((cursor["total_tokens"], cursor["cost"]), (120, 2.5))
-                kept = next(r for r in result["daily_timeline_rows"] if r["date"] == "2026-10-10")
-                self.assertFalse(kept["cursor_snapshot_complete"])
-                self.assertEqual(kept["cursor_pricing_version"], "old-test")
-                self.assertEqual(result["cursor_mutable_from"], "2026-11-22")
-                state = result["source_status"]["cursor"]
+                cursor = [m for r in result["days"] for m in r["models"] if m["family"] == "Cursor"]
+                self.assertEqual((sum(m["tokens"] for m in cursor), sum(m["cost"] for m in cursor)), (120, 2.5))
+                kept = next(r for r in result["days"] if r["date"] == "2026-10-10")
+                self.assertFalse(kept["cursor"]["snapshotComplete"])
+                self.assertEqual(kept["cursor"]["pricingVersion"], "old-test")
+                self.assertEqual(result["cursorMutableFrom"], "2026-11-22")
+                state = result["sources"]["cursor"]
                 self.assertEqual((state["window_end"], state["last_event_day"]), ("2026-11-23", "2026-11-16"))
 
     def test_cursor_window_tracks_retries_midnight_and_empty_activity(self):
@@ -710,15 +718,15 @@ class CursorReconciliationTests(unittest.TestCase):
         ):
             result, start_ms = self.collect_cursor_window(mutable_from=mutable, coverage=coverage)
             self.assertEqual(usage_report.ms_to_calendar_date(start_ms, "Asia/Shanghai"), expected)
-            state = result["source_status"]["cursor"]
+            state = result["sources"]["cursor"]
             self.assertEqual((state["status"], state["last_event_day"]), ("fresh", "2026-10-10"))
         result, _ = self.collect_cursor_window(complete=False, events=[{
             "date": "2026-11-15", "tokens": 2000,
         }])
-        state = result["source_status"]["cursor"]
+        state = result["sources"]["cursor"]
         self.assertEqual((state["window_end"], state["last_event_day"]), ("2026-11-10", "2026-10-10"))
-        self.assertEqual(result["cursor_mutable_from"], "2026-11-10")
-        self.assertEqual(next(t["total_tokens"] for t in result["tools"] if t["tool"] == "Cursor"), 100)
+        self.assertEqual(result["cursorMutableFrom"], "2026-11-10")
+        self.assertEqual(sum(m["tokens"] for r in result["days"] for m in r["models"] if m["family"] == "Cursor"), 100)
 
     def test_full_cursor_queries_respect_frozen_totals_and_reprice_old_ledgers(self):
         corrected = [{"date": "2026-10-09", "tokens": 100, "cost": 1.5, "input": 100}]
@@ -731,7 +739,7 @@ class CursorReconciliationTests(unittest.TestCase):
             with self.subTest(options=options):
                 result, start_ms = self.collect_cursor_window(events=corrected, **options)
                 self.assertIsNone(start_ms)
-                self.assertEqual(next(t["cost"] for t in result["tools"] if t["tool"] == "Cursor"), expected_cost)
+                self.assertEqual(sum(m["cost"] for r in result["days"] for m in r["models"] if m["family"] == "Cursor"), expected_cost)
 
     def test_cursor_http_error_is_redacted_and_bounded(self):
         token = "secret-access-token"
@@ -1156,7 +1164,19 @@ fi
         helper.chmod(0o700)
         self.git(repo, "config", "--add", "credential.helper", str(helper))
 
-    def test_missing_git_credential_fails_after_capture_before_git_or_build(self):
+    def card_generator_env(self, sandbox: Path) -> Path:
+        script = sandbox / "bash-env.sh"
+        script.write_text(
+            """npm() {
+  [[ "$*" == "run generate:readme-cards" ]] || return 99
+  touch public/ai-usage-card-light.svg public/ai-usage-card-dark.svg
+}
+""",
+            encoding="utf-8",
+        )
+        return script
+
+    def test_missing_git_credential_fails_after_capture_before_git_or_card_generation(self):
         with tempfile.TemporaryDirectory() as tmp:
             sandbox = Path(tmp)
             repo = sandbox / "repo"
@@ -1166,9 +1186,6 @@ fi
             repo.mkdir()
             (repo / "scripts").mkdir()
             (repo / "public" / "machines").mkdir(parents=True)
-            (repo / "docs").mkdir()
-            (repo / "node_modules").mkdir()
-            (repo / "node_modules" / ".keep").write_text("", encoding="utf-8")
             (repo / "scripts" / "publish.sh").write_bytes(
                 (ROOT / "scripts" / "publish.sh").read_bytes()
             )
@@ -1197,7 +1214,6 @@ with Path(os.environ["TEST_EVENTS"]).open("a", encoding="utf-8") as handle:
                 "before\n", encoding="utf-8"
             )
             (repo / "public" / "usage.json").write_text("before\n", encoding="utf-8")
-            (repo / "docs" / "index.html").write_text("before\n", encoding="utf-8")
 
             self.git(repo, "init")
             self.git(repo, "checkout", "-b", "main")
@@ -1222,8 +1238,7 @@ with Path(os.environ["TEST_EVENTS"]).open("a", encoding="utf-8") as handle:
             bash_env.write_text(
                 """npm() {
   printf 'npm:%s\\n' "$*" >> "$TEST_EVENTS"
-  mkdir -p docs
-  printf 'built\\n' > docs/index.html
+  return 99
 }
 """,
                 encoding="utf-8",
@@ -1277,9 +1292,6 @@ with Path(os.environ["TEST_EVENTS"]).open("a", encoding="utf-8") as handle:
             repo.mkdir()
             (repo / "scripts").mkdir()
             (repo / "public" / "machines").mkdir(parents=True)
-            (repo / "docs").mkdir()
-            (repo / "node_modules").mkdir()
-            (repo / "node_modules" / ".keep").write_text("", encoding="utf-8")
             (repo / "scripts" / "publish.sh").write_bytes(
                 (ROOT / "scripts" / "publish.sh").read_bytes()
             )
@@ -1292,6 +1304,7 @@ with Path(os.environ["TEST_EVENTS"]).open("a", encoding="utf-8") as handle:
 """,
                 encoding="utf-8",
             )
+            (repo / "public" / "machines" / ".gitkeep").touch()
             (repo / "public" / "usage.json").write_text("{}\n", encoding="utf-8")
             self.git(repo, "init")
             self.git(repo, "checkout", "-b", "main")
@@ -1315,14 +1328,7 @@ with Path(os.environ["TEST_EVENTS"]).open("a", encoding="utf-8") as handle:
                 username="CredentialAlias",
                 password="valid-write-secret",
             )
-            bash_env = sandbox / "bash-env.sh"
-            bash_env.write_text(
-                """npm() {
-  [[ "${1:-}" == "ci" || "${1:-} ${2:-}" == "run build" ]]
-}
-""",
-                encoding="utf-8",
-            )
+            bash_env = self.card_generator_env(sandbox)
             result = subprocess.run(
                 ["bash", "scripts/publish.sh"],
                 cwd=repo,
@@ -1591,9 +1597,6 @@ Path(os.environ["TEST_EVENTS"]).write_text("collector-ran\\n", encoding="utf-8")
             repo.mkdir()
             (repo / "scripts").mkdir()
             (repo / "public" / "machines").mkdir(parents=True)
-            (repo / "docs").mkdir()
-            (repo / "node_modules").mkdir()
-            (repo / "node_modules" / ".keep").write_text("", encoding="utf-8")
             (repo / "scripts" / "publish.sh").write_bytes(
                 (ROOT / "scripts" / "publish.sh").read_bytes()
             )
@@ -1605,7 +1608,7 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 if "--collect-local-only" in sys.argv:
     (root / "public" / "machines" / "mac-test.json").write_text(
-        "captured\\n", encoding="utf-8"
+        '{"collected_at":"2026-07-19T08:00:00+08:00"}\\n', encoding="utf-8"
     )
     (root / "scripts" / "unrelated-after-preflight.txt").write_text(
         "do not publish\\n", encoding="utf-8"
@@ -1619,7 +1622,6 @@ elif "--merge-only" in sys.argv:
                 "before\n", encoding="utf-8"
             )
             (repo / "public" / "usage.json").write_text("before\n", encoding="utf-8")
-            (repo / "docs" / "index.html").write_text("before\n", encoding="utf-8")
 
             self.git(repo, "init")
             self.git(repo, "checkout", "-b", "main")
@@ -1662,10 +1664,10 @@ done
                 remote.as_uri(),
                 str(remote_writer),
             )
-            (remote_writer / "docs" / "remote-only.html").write_text(
-                "remote\n", encoding="utf-8"
+            (remote_writer / "public" / "machines" / "mac-remote.json").write_text(
+                "{}\n", encoding="utf-8"
             )
-            self.git(remote_writer, "add", "docs/remote-only.html")
+            self.git(remote_writer, "add", "public/machines/mac-remote.json")
             self.git(
                 remote_writer,
                 "-c",
@@ -1678,22 +1680,7 @@ done
             )
             self.git(remote_writer, "push", "origin", "main")
 
-            bash_env = sandbox / "bash-env.sh"
-            bash_env.write_text(
-                """npm() {
-  if [[ "${1:-}" == "ci" ]]; then
-    return 0
-  fi
-  if [[ "${1:-} ${2:-}" == "run build" ]]; then
-    mkdir -p docs
-    printf 'built\\n' > docs/index.html
-    return 0
-  fi
-  return 99
-}
-""",
-                encoding="utf-8",
-            )
+            bash_env = self.card_generator_env(sandbox)
             result = subprocess.run(
                 ["bash", "scripts/publish.sh"],
                 cwd=repo,
@@ -1714,7 +1701,12 @@ done
             committed = self.git(
                 repo, "show", "--pretty=format:", "--name-only", "HEAD"
             ).stdout.splitlines()
-            self.assertNotIn("scripts/unrelated-after-preflight.txt", committed)
+            self.assertCountEqual(committed, [
+                "public/usage.json", "public/machines/mac-test.json",
+                "public/ai-usage-card-light.svg", "public/ai-usage-card-dark.svg",
+            ])
+            self.assertFalse((repo / "docs").exists())
+            self.assertFalse((repo / "node_modules").exists())
             self.assertEqual(
                 self.git(repo, "status", "--short").stdout.splitlines(),
                 ["?? scripts/unrelated-after-preflight.txt"],
@@ -1748,9 +1740,6 @@ done
             repo.mkdir()
             (repo / "scripts").mkdir()
             (repo / "public" / "machines").mkdir(parents=True)
-            (repo / "docs").mkdir()
-            (repo / "node_modules").mkdir()
-            (repo / "node_modules" / ".keep").write_text("", encoding="utf-8")
             (repo / "scripts" / "publish.sh").write_bytes(
                 (ROOT / "scripts" / "publish.sh").read_bytes()
             )
@@ -1762,7 +1751,8 @@ done
                 "stable\n", encoding="utf-8"
             )
             (repo / "public" / "usage.json").write_text("before\n", encoding="utf-8")
-            (repo / "docs" / "index.html").write_text("stable\n", encoding="utf-8")
+            for theme in ("light", "dark"):
+                (repo / "public" / f"ai-usage-card-{theme}.svg").write_text("stable\n", encoding="utf-8")
 
             self.git(repo, "init")
             self.git(repo, "checkout", "-b", "main")
@@ -1804,14 +1794,7 @@ done
             local_ahead = self.git(repo, "rev-parse", "HEAD").stdout.strip()
             self.assertNotEqual(local_ahead, remote_before)
 
-            bash_env = sandbox / "bash-env.sh"
-            bash_env.write_text(
-                """npm() {
-  [[ "${1:-}" == "ci" || "${1:-} ${2:-}" == "run build" ]]
-}
-""",
-                encoding="utf-8",
-            )
+            bash_env = self.card_generator_env(sandbox)
             result = subprocess.run(
                 ["bash", "scripts/publish.sh"],
                 cwd=repo,
@@ -1840,13 +1823,21 @@ done
             self.run_publish_with_existing_ahead_commits(
                 [
                     ("public/usage.json", "first generated change\n"),
-                    ("docs/index.html", "second generated change\n"),
+                    ("public/ai-usage-card-light.svg", "second generated change\n"),
                 ]
             )
         )
 
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertEqual(remote_after, local_ahead, result.stdout)
+
+    def test_publish_rejects_site_output_in_ahead_history(self):
+        result, _, before, after = self.run_publish_with_existing_ahead_commits(
+            [("docs/index.html", "local site output\n")]
+        )
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(after, before)
+        self.assertIn("docs/index.html", result.stdout)
 
     def test_publish_rejects_existing_non_generated_ahead_commit(self):
         result, local_ahead, remote_before, remote_after = (
@@ -1912,10 +1903,9 @@ class PublishConflictTests(unittest.TestCase):
             self.git(seed, "init")
             self.git(seed, "checkout", "-b", "main")
             (seed / "public" / "machines").mkdir(parents=True)
-            (seed / "docs").mkdir()
             (seed / "scripts").mkdir()
             (seed / "public" / "usage.json").write_text("base\n", encoding="utf-8")
-            (seed / "docs" / "index.html").write_text("base\n", encoding="utf-8")
+            (seed / "public" / "ai-usage-card-dark.svg").write_text("base\n", encoding="utf-8")
             (seed / "scripts" / "publish.sh").write_text(
                 (ROOT / "scripts" / "publish.sh").read_text(encoding="utf-8"),
                 encoding="utf-8",
@@ -1935,14 +1925,14 @@ class PublishConflictTests(unittest.TestCase):
                 "a\n", encoding="utf-8"
             )
             (mac_a / "public" / "usage.json").write_text("from-a\n", encoding="utf-8")
-            (mac_a / "docs" / "index.html").write_text("from-a\n", encoding="utf-8")
+            (mac_a / "public" / "ai-usage-card-dark.svg").write_text("from-a\n", encoding="utf-8")
             self.commit_all(mac_a, "mac a")
 
             (mac_b / "public" / "machines" / "b.json").write_text(
                 "b\n", encoding="utf-8"
             )
             (mac_b / "public" / "usage.json").write_text("from-b\n", encoding="utf-8")
-            (mac_b / "docs" / "index.html").write_text("from-b\n", encoding="utf-8")
+            (mac_b / "public" / "ai-usage-card-dark.svg").write_text("from-b\n", encoding="utf-8")
             self.commit_all(mac_b, "mac b")
             self.git(mac_a, "push", "origin", "main")
 
@@ -1964,6 +1954,10 @@ class PublishConflictTests(unittest.TestCase):
             self.assertTrue((mac_b / "public" / "machines" / "b.json").is_file())
             self.assertEqual(
                 (mac_b / "public" / "usage.json").read_text(encoding="utf-8"),
+                "from-a\n",
+            )
+            self.assertEqual(
+                (mac_b / "public" / "ai-usage-card-dark.svg").read_text(encoding="utf-8"),
                 "from-a\n",
             )
             self.assertFalse((mac_b / ".git" / "rebase-merge").exists())

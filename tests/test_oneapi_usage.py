@@ -651,18 +651,6 @@ class OneApiPublishFlowTests(unittest.TestCase):
 
 
 class OneApiReconciliationTests(unittest.TestCase):
-    def prior_row(self, date_key: str, tokens: int, cost: float) -> dict:
-        row = usage_report.empty_daily_row(date_key)
-        row.update(
-            {
-                "oneapi_tokens": tokens,
-                "oneapi_input": tokens,
-                "oneapi_cost": cost,
-                "oneapi_requests": 1,
-            }
-        )
-        return row
-
     def account_snapshot(self, rows: list[dict]) -> dict:
         snapshot = oneapi_usage.aggregate_rows(
             rows,
@@ -858,32 +846,30 @@ class OneApiReconciliationTests(unittest.TestCase):
             self.assertEqual(models[name.lower()]["pricing_provenance"], "unpriced")
             self.assertEqual(models[name.lower()]["total_tokens"], 10)
 
-    def test_key2_summary_is_published_with_the_oneapi_payload(self):
-        public = usage_report.public_oneapi_payload(
-            {"key2": {"total_tokens": 1}, "rows": [row("grok-4.5", prompt=1)], "session_health": {}}
+    def test_external_charges_are_published_per_model_without_private_rows(self):
+        snapshot = self.account_snapshot([row("gemini-4-neon", prompt=100, quota=250000)])
+        merged = usage_report.add_key2_usage(
+            snapshot, [self.key2_fragment("mac-a", [
+                {"date": "2026-07-29", "model": "Gemini 4 Neon", "input": 50}
+            ])], timezone="Asia/Shanghai",
         )
-        self.assertEqual(public, {"key2": {"total_tokens": 1}})
-
-    def test_unavailable_collection_preserves_prior_oneapi_history(self):
-        current = [usage_report.empty_daily_row("2026-07-29")]
-        prior = [self.prior_row("2026-07-28", 120, 0.12)]
-
-        rows = usage_report.reconcile_oneapi_rows(
-            current,
-            prior,
-            {"available": False, "complete": False, "note": "session expired"},
-        )
-
-        by_date = {row["date"]: row for row in rows}
-        self.assertEqual(by_date["2026-07-28"]["oneapi_tokens"], 120)
-        self.assertAlmostEqual(by_date["2026-07-28"]["oneapi_cost"], 0.12)
+        day = usage_report.empty_daily_row("2026-07-29")
+        usage_report.apply_oneapi_point(day, merged["daily_timeline"][0])
+        public = usage_report.ledger_day(day, usage_report.gateway_model_index(merged))
+        self.assertEqual((public["gateway"], public["external"]), (1, 0.5))
+        self.assertEqual(len(public["models"]), 1)
+        model = public["models"][0]
+        self.assertEqual((model["family"], model["tokens"]), ("Gemini", 150))
+        self.assertEqual((model["gateway"], model["external"]), (1, 0.5))
+        self.assertNotIn("rows", public)
+        self.assertNotIn("session_health", public)
 
     def test_complete_window_replaces_prior_values_and_keeps_older_history(self):
         current = [usage_report.empty_daily_row("2026-07-29")]
-        prior = [
-            self.prior_row("2026-07-20", 20, 0.02),
-            self.prior_row("2026-07-29", 999, 9.99),
-        ]
+        prior = oneapi_usage.aggregate_rows([
+            row("acme-1", date="2026-07-20", prompt=20),
+            row("acme-1", date="2026-07-29", prompt=999),
+        ])
         fresh = {
             "available": True,
             "complete": True,
@@ -902,7 +888,8 @@ class OneApiReconciliationTests(unittest.TestCase):
             ],
         }
 
-        rows = usage_report.reconcile_oneapi_rows(current, prior, fresh)
+        gateway = usage_report.reconcile_oneapi_payload(prior, fresh, {})
+        rows = usage_report.reconcile_oneapi_rows(current, gateway)
 
         by_date = {row["date"]: row for row in rows}
         self.assertEqual(by_date["2026-07-20"]["oneapi_tokens"], 20)
@@ -1301,21 +1288,22 @@ class ListPriceTests(unittest.TestCase):
         self.assertFalse(mixed["codex_pricing_complete"])
         self.assertEqual(mixed["codex_pricing_provenance"], "mixed-legacy")
 
-    def test_cost_note_states_the_gateways_actual_charge_for_the_window(self):
-        note = usage_report.gateway_charge_note(
-            {
-                "window": {"start": "2026-11-01", "end": "2026-11-02"},
-                "daily_timeline": [
-                    {"date": "2026-11-02", "quota": 250_000},
-                    {"date": "2026-10-31", "quota": 9_999_999},
-                ],
-                "claude": {"daily_timeline": [{"date": "2026-11-01", "quota": 2_500_000}]},
-                "codex": {"daily_timeline": [{"date": "2026-11-02", "quota": 500_000}]},
-            }
-        )
-
-        self.assertIn("¥13 for 2026-11-01 to 2026-11-02", note)
-        self.assertIn("Claude ¥10, Codex ¥2, other models ¥1", note)
+    def test_gateway_costs_remain_distinct_from_list_price(self):
+        snapshot = oneapi_usage.aggregate_rows([
+            row("claude-opus-5", prompt=1_000_000, quota=2_500_000),
+            row("gpt-5.6-sol", prompt=1_000_000, quota=500_000),
+            row("acme-2", prompt=50, quota=250_000),
+        ])
+        day = usage_report.empty_daily_row("2026-07-29")
+        usage_report.apply_oneapi_point(day, snapshot["daily_timeline"][0])
+        usage_report.apply_codex_gateway_point(day, snapshot["codex"]["daily_timeline"][0])
+        usage_report.apply_claude_point(day, snapshot["claude"]["daily_timeline"][0])
+        usage_report.apply_list_prices([day])
+        public = usage_report.ledger_day(day, usage_report.gateway_model_index(snapshot))
+        self.assertEqual(public["gateway"], 13)
+        self.assertEqual({m["family"]: m["gateway"] for m in public["models"]},
+                         {"Claude": 10, "Codex": 2, "Acme": 1})
+        self.assertAlmostEqual(sum(m["cost"] for m in public["models"]), 10.14)
 
     def test_days_without_model_tokens_keep_their_recorded_cost(self):
         legacy = usage_report.empty_daily_row("2026-09-01")
@@ -1383,8 +1371,8 @@ class SourceStatusTests(unittest.TestCase):
                 json.dumps(
                     {
                         "timezone": "Asia/Shanghai",
-                        "cursor_pricing_version": usage_report.CURSOR_PRICING_VERSION,
-                        "daily": [],
+                        "cursorPricingVersion": usage_report.CURSOR_PRICING_VERSION,
+                        "days": [],
                     }
                 ),
                 encoding="utf-8",
@@ -1435,14 +1423,14 @@ class SourceStatusTests(unittest.TestCase):
 
         collect_oneapi.assert_not_called()
         self.assertEqual(
-            result["source_status"]["oneapi"]["error"],
+            result["sources"]["oneapi"]["error"],
             "oneapi_reauth_required",
         )
 
     def test_reconciles_all_sources_and_preserves_last_success_when_stale(self):
         attempted_at = "2026-07-30T12:00:00+08:00"
         prior = {
-            "source_status": {
+            "sources": {
                 "oneapi": {
                     "status": "fresh",
                     "attempted_at": "2026-07-29T12:00:00+08:00",
@@ -1533,69 +1521,18 @@ class SourceStatusTests(unittest.TestCase):
                 ),
                 encoding="utf-8",
             )
-            prior_row = usage_report.empty_daily_row("2026-07-29")
-            prior_row.update(
-                {
-                    "oneapi_tokens": 120,
-                    "oneapi_input": 100,
-                    "oneapi_output": 20,
-                    "oneapi_requests": 2,
-                    "oneapi_cost": 0.14,
-                }
+            prior_oneapi = oneapi_usage.aggregate_rows(
+                [row("grok-4.5", prompt=100, output=20, requests=2, quota=250_000)],
+                window_start="2026-07-25", window_end="2026-07-29",
             )
-            prior_oneapi = {
-                "available": True,
-                "complete": True,
-                "accounting_version": oneapi_usage.ACCOUNTING_VERSION,
-                "request_count": 2,
-                "pages": 7,
-                "window": {"start": "2026-07-25", "end": "2026-07-29"},
-                "history": {"first": "2026-07-29", "last": "2026-07-29"},
-                "totals": {
-                    "input_tokens": 100,
-                    "output_tokens": 20,
-                    "cache_read_tokens": 0,
-                    "cache_write_tokens": 0,
-                    "total_tokens": 120,
-                    "quota": 250_000,
-                    "cost_cny": 1.0,
-                    "cost_usd": 0.14,
-                    "requests": 2,
-                },
-                "daily_timeline": [
-                    {
-                        "date": "2026-07-29",
-                        "tokens": 120,
-                        "input": 100,
-                        "output": 20,
-                        "cache_read": 0,
-                        "cache_write": 0,
-                        "requests": 2,
-                        "quota": 250_000,
-                        "cost_cny": 1.0,
-                        "cost_usd": 0.14,
-                        "source": "oneapi",
-                        "model_breakdowns": [],
-                    }
-                ],
-            }
-            prior_payload = {
-                "generated_at": "2026-07-29T12:00:00+08:00",
-                "timezone": "Asia/Shanghai",
-                "cursor_mutable_from": "2026-07-29",
-                "source_status": {
-                    "oneapi": {
-                        "status": "fresh",
-                        "attempted_at": "2026-07-29T12:00:00+08:00",
-                        "last_success_at": "2026-07-29T12:00:00+08:00",
-                        "window_end": "2026-07-29",
-                        "lag_days": 0,
-                        "error": "",
-                    }
-                },
-                "oneapi": prior_oneapi,
-                "daily": [prior_row],
-            }
+            prior_row = usage_report.empty_daily_row("2026-07-29")
+            usage_report.apply_oneapi_point(prior_row, prior_oneapi["daily_timeline"][0])
+            prior_payload = usage_report.ledger_payload(
+                [prior_row], prior_oneapi,
+                {"oneapi": {"status": "fresh", "last_success_at": "2026-07-29T12:00:00+08:00",
+                            "window_end": "2026-07-29"}},
+                timezone="Asia/Shanghai",
+            )
             usage_path.write_text(json.dumps(prior_payload), encoding="utf-8")
 
             with (
@@ -1629,14 +1566,10 @@ class SourceStatusTests(unittest.TestCase):
                     usage_json_path=usage_path,
                 )
 
-        self.assertEqual(result["oneapi"]["request_count"], 2)
-        self.assertEqual(result["oneapi"]["pages"], 7)
-        self.assertEqual(result["oneapi"]["totals"], prior_oneapi["totals"])
-        self.assertEqual(
-            result["daily_timeline_rows"][0]["oneapi_tokens"],
-            120,
-        )
-        status = result["source_status"]["oneapi"]
+        self.assertEqual(result["days"], prior_payload["days"])
+        model, = result["days"][0]["models"]
+        self.assertEqual((model["requests"], model["tokens"], model["gateway"]), (2, 120, 1))
+        status = result["sources"]["oneapi"]
         self.assertEqual(status["status"], "stale")
         self.assertEqual(
             status["last_success_at"],
@@ -1668,8 +1601,8 @@ class SourceStatusTests(unittest.TestCase):
                 json.dumps(
                     {
                         "timezone": "Asia/Shanghai",
-                        "cursor_mutable_from": "2026-07-29",
-                        "source_status": {
+                        "cursorMutableFrom": "2026-07-29",
+                        "sources": {
                             "oneapi": {
                                 "status": "failed",
                                 "attempted_at": "2026-07-29T12:00:00+08:00",
@@ -1679,11 +1612,7 @@ class SourceStatusTests(unittest.TestCase):
                                 "error": "previous failure",
                             }
                         },
-                        "oneapi": {
-                            "accounting_version": oneapi_usage.ACCOUNTING_VERSION,
-                            "daily_timeline": [],
-                        },
-                        "daily": [],
+                        "days": [],
                     }
                 ),
                 encoding="utf-8",
@@ -1720,7 +1649,7 @@ class SourceStatusTests(unittest.TestCase):
                     usage_json_path=usage_path,
                 )
 
-        status = result["source_status"]["oneapi"]
+        status = result["sources"]["oneapi"]
         self.assertEqual(status["status"], "failed")
         self.assertEqual(status["last_success_at"], "")
         self.assertEqual(status["window_end"], "")
@@ -1751,12 +1680,8 @@ class SourceStatusTests(unittest.TestCase):
                 json.dumps(
                     {
                         "timezone": "Asia/Shanghai",
-                        "cursor_mutable_from": "2026-07-29",
-                        "oneapi": {
-                            "accounting_version": oneapi_usage.ACCOUNTING_VERSION,
-                            "daily_timeline": [],
-                        },
-                        "daily": [],
+                        "cursorMutableFrom": "2026-07-29",
+                        "days": [],
                     }
                 ),
                 encoding="utf-8",
@@ -1798,15 +1723,15 @@ class SourceStatusTests(unittest.TestCase):
                     usage_json_path=usage_path,
                 )
 
-        serialized_status = json.dumps(result["source_status"])
+        serialized_status = json.dumps(result["sources"])
         self.assertNotIn(sentinel, serialized_status)
         self.assertNotIn(cursor_path, serialized_status)
         self.assertEqual(
-            result["source_status"]["cursor"]["error"],
+            result["sources"]["cursor"]["error"],
             "cursor_unavailable",
         )
         self.assertEqual(
-            result["source_status"]["oneapi"]["error"],
+            result["sources"]["oneapi"]["error"],
             "oneapi_browser_unavailable",
         )
         self.assertIn(sentinel, stderr.getvalue())
@@ -1835,12 +1760,8 @@ class SourceStatusTests(unittest.TestCase):
                 json.dumps(
                     {
                         "timezone": "Asia/Shanghai",
-                        "cursor_mutable_from": "2026-07-29",
-                        "oneapi": {
-                            "accounting_version": oneapi_usage.ACCOUNTING_VERSION,
-                            "daily_timeline": [],
-                        },
-                        "daily": [],
+                        "cursorMutableFrom": "2026-07-29",
+                        "days": [],
                     }
                 ),
                 encoding="utf-8",
@@ -1878,7 +1799,7 @@ class SourceStatusTests(unittest.TestCase):
                 )
 
         for source in ("codex",):
-            status = result["source_status"][source]
+            status = result["sources"][source]
             self.assertEqual(status["status"], "fresh")
             self.assertEqual(status["attempted_at"], collected_at)
             self.assertEqual(status["last_success_at"], collected_at)
@@ -2139,20 +2060,7 @@ class SourceStatusTests(unittest.TestCase):
             }
             for source in ("codex", "claude", "cursor", "oneapi")
         }
-        collected = {
-            "generated_at": "2026-07-30T12:00:00+08:00",
-            "timezone": "Asia/Shanghai",
-            "cursor_mutable_from": "2026-07-29",
-            "cursor_reconciliation": {},
-            "machine_id": "mac-test",
-            "machines": ["mac-test"],
-            "tools": [],
-            "timeline_meta": {},
-            "oneapi": {},
-            "daily_timeline_rows": [],
-            "source_status": source_status,
-            "fragment_meta": {},
-        }
+        collected = usage_report.ledger_payload([], {}, source_status, timezone="Asia/Shanghai")
 
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp) / "usage.json"
@@ -2181,93 +2089,32 @@ class SourceStatusTests(unittest.TestCase):
                 self.assertEqual(usage_report.main(), 0)
 
         written_payload = write_json.call_args.args[1]
-        self.assertEqual(written_payload["source_status"], source_status)
+        self.assertEqual(written_payload["sources"], source_status)
 
     def test_main_redacts_untrusted_status_and_oneapi_diagnostics(self):
         sentinel = "SENTINEL_PUBLIC_SECRET"
-        collected = {
-            "generated_at": "2026-07-30T12:00:00+08:00",
-            "timezone": "Asia/Shanghai",
-            "cursor_mutable_from": "2026-07-29",
-            "cursor_reconciliation": {},
-            "machine_id": "mac-test",
-            "machines": ["mac-test"],
-            "tools": [],
-            "timeline_meta": {},
-            "oneapi": {
-                "accounting_version": oneapi_usage.ACCOUNTING_VERSION,
-                "totals": {"total_tokens": 120},
-                "state_path": f"/Users/private/{sentinel}/state.json",
-                "note": f"failed with token={sentinel}",
-                "error": f"internal error {sentinel}",
-            },
-            "daily_timeline_rows": [],
-            "source_status": {
-                "cursor": {
-                    "status": "failed",
-                    "attempted_at": "2026-07-30T12:00:00+08:00",
-                    "last_success_at": "",
-                    "window_end": "",
-                    "lag_days": None,
-                    "error": f"token={sentinel} /Users/private/state.json",
-                },
-                "oneapi": {
-                    "status": "failed",
-                    "attempted_at": "2026-07-30T12:00:00+08:00",
-                    "last_success_at": "",
-                    "window_end": "",
-                    "lag_days": None,
-                    "error": f"state=/Users/private/{sentinel}/state.json",
-                },
-            },
-            "fragment_meta": {},
-        }
-
-        with tempfile.TemporaryDirectory() as tmp:
-            output = Path(tmp) / "usage.json"
-            with (
-                mock.patch.object(
-                    usage_report.sys,
-                    "argv",
-                    [
-                        "usage_pipeline.py",
-                        "--json-out",
-                        str(output),
-                        "--machine-id",
-                        "mac-test",
-                    ],
-                ),
-                mock.patch.object(
-                    usage_report,
-                    "collect_usage",
-                    return_value=collected,
-                ),
-                mock.patch.object(
-                    usage_report.machine_fragments,
-                    "write_json_atomic",
-                ) as write_json,
-            ):
-                self.assertEqual(usage_report.main(), 0)
-
-        written_payload = write_json.call_args.args[1]
+        written_payload = usage_report.ledger_payload(
+            [], {"rows": [{"source": sentinel}], "state_path": f"/Users/private/{sentinel}",
+                 "session_health": {"identity": sentinel}},
+            {"cursor": {"status": "failed", "error": f"token={sentinel}"},
+             "oneapi": {"status": "failed", "error": f"state=/Users/private/{sentinel}"}},
+            timezone="Asia/Shanghai",
+        )
         serialized = json.dumps(written_payload)
         self.assertNotIn(sentinel, serialized)
         self.assertNotIn("/Users/private", serialized)
         self.assertEqual(
-            written_payload["source_status"]["cursor"]["error"],
+            written_payload["sources"]["cursor"]["error"],
             "cursor_unavailable",
         )
         self.assertEqual(
-            written_payload["source_status"]["oneapi"]["error"],
+            written_payload["sources"]["oneapi"]["error"],
             "oneapi_unavailable",
         )
-        self.assertEqual(
-            written_payload["oneapi"],
-            {
-                "accounting_version": oneapi_usage.ACCOUNTING_VERSION,
-                "totals": {"total_tokens": 120},
-            },
-        )
+        self.assertNotIn("oneapi", written_payload)
+        self.assertNotIn("daily", written_payload)
+        self.assertEqual(written_payload["days"], [])
+        self.assertEqual(written_payload["timezone"], "Asia/Shanghai")
 
 
 if __name__ == "__main__":

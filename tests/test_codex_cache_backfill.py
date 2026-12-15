@@ -249,12 +249,24 @@ class HistoricalCacheBackfillTests(unittest.TestCase):
         usage_rows = [
             {
                 "date": "2026-07-19",
-                "codex_tokens": 300,
-                "codex_cache_read": 0,
-                "cursor_tokens": 99,
-                "total_tokens": 399,
+                "cache": 91,
+                "cacheRead": 82,
+                "cacheWrite": 9,
+                "byFamilyCache": {"Codex": 61, "Cursor": 30},
+                "models": [
+                    {"family": "Codex", "name": "shared", "tokens": 330, "cache": 200, "gatewayCache": 20},
+                    {"family": "Codex", "name": "local", "tokens": 10, "cache": None},
+                    {"family": "Codex", "name": "gateway", "tokens": 9, "gatewayCache": 5},
+                    {"family": "Cursor", "name": "shared", "tokens": 99, "cache": None},
+                ],
                 "custom": "keep",
-            }
+            },
+            {
+                "date": "2026-07-20",
+                "cache": 12,
+                "byFamilyCache": {"Codex": 12},
+                "models": [{"family": "Codex", "tokens": 13, "gatewayCache": 12}],
+            },
         ]
         fragments = [
             {
@@ -276,10 +288,33 @@ class HistoricalCacheBackfillTests(unittest.TestCase):
             usage_rows, fragments
         )
 
-        self.assertEqual(updated[0]["codex_cache_read"], 180)
-        updated[0]["codex_cache_read"] = 0
-        self.assertEqual(updated, before)
+        self.assertEqual(usage_rows, before)
+        expected = copy.deepcopy(before)
+        expected[0]["byFamilyCache"]["Codex"] = 205
+        expected[0]["cache"] = 235
+        expected[0]["cacheRead"] = 226
+        self.assertEqual(updated, expected)
         self.assertEqual(stats["updated_days"], 1)
+        self.assertEqual(stats["cache_tokens_added"], 144)
+        replay, stats = machine_fragments.backfill_merged_usage_codex_cache_daily(updated, fragments)
+        self.assertEqual(replay, updated)
+        self.assertEqual(stats["updated_days"], 0)
+
+    def test_merged_cache_rejects_invalid_aggregates_before_writing(self):
+        fragment = {"daily": [{"date": "2026-07-19", "codex_tokens": 10, "codex_cache_read": 4}]}
+        day = {
+            "date": "2026-07-19",
+            "cache": 2,
+            "byFamilyCache": {"Codex": 2},
+            "models": [{"family": "Codex", "tokens": 10}],
+        }
+        for bad, message in [
+            ({"cache": 1}, "exceeds day cache"),
+            ({"byFamilyCache": None}, "byFamilyCache"),
+            ({"models": [{"family": "Codex", "gatewayCache": -1}]}, "negative gatewayCache"),
+        ]:
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, message):
+                machine_fragments.backfill_merged_usage_codex_cache_daily([{**day, **bad}], [fragment])
 
     def test_merged_usage_rejects_fragment_date_missing_from_usage(self):
         fragments = [
@@ -454,11 +489,12 @@ class HistoricalCacheBackfillTests(unittest.TestCase):
                 ],
             }
             usage_payload = {
-                "daily": [
+                "days": [
                     {
                         "date": "2026-07-19",
-                        "codex_tokens": 100,
-                        "codex_cache_read": 0,
+                        "cache": 0,
+                        "byFamilyCache": {"Codex": 0},
+                        "models": [{"family": "Codex", "tokens": 100}],
                     }
                 ]
             }
@@ -647,11 +683,15 @@ class CliContractTests(unittest.TestCase):
                 }
                 usage_payload = {
                     "remote_marker": "base",
-                    "daily": [
+                    "days": [
                         {
                             "date": "2026-07-19",
-                            "codex_tokens": 100,
-                            "codex_cache_read": 0,
+                            "cache": 15,
+                            "byFamilyCache": {"Codex": 5, "Claude": 10},
+                            "models": [
+                                {"family": "Codex", "tokens": 110, "gatewayCache": 5},
+                                {"family": "Claude", "tokens": 20, "gatewayCache": 10},
+                            ],
                         }
                     ],
                 }
@@ -688,7 +728,8 @@ class CliContractTests(unittest.TestCase):
                 updated_fragment = copy.deepcopy(fragment_payload)
                 updated_fragment["daily"][0]["codex_cache_read"] = 70
                 updated_usage = copy.deepcopy(usage_payload)
-                updated_usage["daily"][0]["codex_cache_read"] = 70
+                updated_usage["days"][0]["byFamilyCache"]["Codex"] = 75
+                updated_usage["days"][0]["cache"] = 85
                 real_writer = machine_fragments.write_json_atomic
                 write_calls = 0
 
@@ -741,10 +782,9 @@ class CliContractTests(unittest.TestCase):
                 )
                 git(updater, "push", "origin", "main")
 
-                (repo / "node_modules").mkdir()
                 bash_env = root / "bash-env.sh"
                 bash_env.write_text(
-                    "npm() { [[ \"${1:-}\" == ci || (\"${1:-}\" == run && \"${2:-}\" == build) ]]; }\n",
+                    'npm() { [[ "$*" == "run generate:readme-cards" ]]; }\n',
                     encoding="utf-8",
                 )
                 env = os.environ.copy()
@@ -776,7 +816,8 @@ class CliContractTests(unittest.TestCase):
                 self.assertEqual(final_fragment["remote_marker"], "fresh-remote")
                 self.assertEqual(final_usage["remote_marker"], "fresh-remote")
                 self.assertEqual(final_fragment["daily"][0]["codex_cache_read"], 70)
-                self.assertEqual(final_usage["daily"][0]["codex_cache_read"], 70)
+                self.assertEqual(final_usage["days"][0]["byFamilyCache"], {"Codex": 75, "Claude": 10})
+                self.assertEqual(final_usage["days"][0]["cache"], 85)
                 journal = machine_fragments.json_transaction_journal_path([fragment, usage])
                 self.assertFalse(journal.exists())
 

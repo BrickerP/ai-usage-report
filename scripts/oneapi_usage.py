@@ -301,10 +301,13 @@ def _new_model_acc() -> dict[str, Any]:
         "output_tokens": 0,
         "cache_read_tokens": 0,
         "cache_write_tokens": 0,
+        "unknown_cache_split": False,
         "total_tokens": 0,
         "count": 0,
         "quota_total": 0,
         "estimated_tokens": 0,
+        "estimated_quota": 0,
+        "account_requests": 0,
         "unpriced_tokens": 0,
         "raw_models": set(),
     }
@@ -319,9 +322,8 @@ def _model_breakdown(
 ) -> dict[str, Any]:
     """Build a per-model series breakdown.
 
-    ``merge_cache`` folds gateway cache-write tokens into the cache_read field
-    so the series-level cache component (which sums read + write) stays
-    identical to the model-level attribution.
+    Codex's historical price table charges both cache components at the read
+    rate. Keep the reported writes independently for display and reconciliation.
     """
     cache_read = model_totals["cache_read_tokens"]
     cache_write = model_totals["cache_write_tokens"]
@@ -342,11 +344,17 @@ def _model_breakdown(
         "total_tokens": model_totals["total_tokens"],
         "count": model_totals["count"],
         "quota_total": model_totals["quota_total"],
+        "account_requests": model_totals["account_requests"],
         "cost_usd": quota_to_usd(model_totals["quota_total"]),
     }
+    if merge_cache or model_totals["unknown_cache_split"]:
+        breakdown["gateway_cache_write_tokens"] = (
+            None if model_totals["unknown_cache_split"] else model_totals["cache_write_tokens"]
+        )
     if model_totals["estimated_tokens"]:
         # The fragment field covers every key outside the signed-in account.
         breakdown["key2_tokens"] = model_totals["estimated_tokens"]
+        breakdown["key2_quota"] = model_totals["estimated_quota"]
         breakdown["pricing_provenance"] = (
             "unpriced" if model_totals["unpriced_tokens"] else "oneapi-estimated"
         )
@@ -469,13 +477,20 @@ def aggregate_rows(
         acc["output_tokens"] += safe_int(row.get("output"))
         acc["cache_read_tokens"] += safe_int(row.get("cache_read"))
         acc["cache_write_tokens"] += safe_int(row.get("cache_write"))
+        acc["unknown_cache_split"] |= bool(row.get("unknown_cache_split"))
         acc["total_tokens"] += tokens
         acc["count"] += requests
         acc["quota_total"] += quota
-        if row.get("estimated"):
-            acc["estimated_tokens"] += tokens
-            if row.get("unpriced"):
-                acc["unpriced_tokens"] += tokens
+        # A retained day already has a measured/estimated split. A fresh row
+        # comes from exactly one of the two sources.
+        external = bool(row.get("estimated"))
+        external_tokens = tokens if external else safe_int(row.get("external_tokens"))
+        acc["estimated_tokens"] += external_tokens
+        acc["estimated_quota"] += quota if external else safe_int(row.get("external_quota"))
+        if not external:
+            acc["account_requests"] += safe_int(row.get("account_requests", requests))
+        if row.get("unpriced"):
+            acc["unpriced_tokens"] += external_tokens
 
     daily, totals = _series(targets["oneapi"], "oneapi")
     claude_daily, claude_totals = _series(targets["claude"], "claude")
@@ -642,6 +657,48 @@ def price_key2_rows(
             row["quota"] = quota or 0
             rows.append(row)
     return rows, sorted(unpriced)
+
+
+def retained_gateway(ledger: dict[str, Any]) -> dict[str, Any]:
+    """Recover gateway-only facts for rolling-window reconciliation.
+
+    Never seed account usage with a whole Codex model. It may also contain
+    local traffic, which is always read afresh from the machine fragments.
+    """
+    rows = []
+    for day in ledger.get("days", []):
+        for model in day["models"]:
+            if "requests" not in model:
+                continue
+            tokens = model.get("gatewayTokens", model["tokens"])
+            cache = model.get("gatewayCache", model["cache"])
+            output = model.get("gatewayOutput", model["output"])
+            writes = model.get("gatewayCacheWrite") if "gatewayCache" in model else model.get("cacheWrite")
+            if cache is None or output is None or not 0 <= (writes or 0) <= cache <= tokens - output:
+                raise ValueError(f"invalid gateway components on {day['date']}")
+            external = round((model["external"] or 0) * QUOTA_PER_CNY)
+            rows.append({
+                "date": day["date"],
+                "model_name": model["name"],
+                "requests": model["requests"],
+                "account_requests": model["requests"] if model["gateway"] is not None else 0,
+                "input": tokens - cache - output,
+                "output": output,
+                "cache_read": cache - (writes or 0),
+                "cache_write": writes or 0,
+                "unknown_cache_split": writes is None and cache > 0,
+                "quota": round((model["gateway"] or 0) * QUOTA_PER_CNY) + external,
+                "external_tokens": model.get("externalTokens", 0),
+                "external_quota": external,
+                "unpriced": model["external"] is None,
+            })
+    if not rows:
+        return {}
+    return aggregate_rows(
+        rows, timezone=ledger["timezone"],
+        window_start=ledger["gatewayStart"], window_end=ledger["gatewayEnd"],
+    )
+
 
 
 def chrome_use_path() -> str:

@@ -13,10 +13,8 @@ import math
 import os
 from pathlib import Path
 import re
-import shutil
 import socket
 import sys
-import tempfile
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -84,9 +82,7 @@ oneapi_usage = load_module("oneapi_usage", SCRIPTS_DIR / "oneapi_usage.py")
 opencode_key2_usage = load_module(
     "opencode_key2_usage", SCRIPTS_DIR / "opencode_key2_usage.py"
 )
-legacy_renderer = load_module(
-    "legacy_report_renderer", SCRIPTS_DIR / "legacy_report_renderer.py"
-)
+ledger_site = load_module("ledger_site", SCRIPTS_DIR / "ledger_site.py")
 
 
 def safe_int(value: Any) -> int:
@@ -182,6 +178,8 @@ def normalize_models(models: Any) -> list[dict[str, Any]]:
             row["reasoning"] = safe_int(row.get("reasoning")) + safe_int(
                 item.get(reasoning_source)
             )
+        if item.get("reasoning_partial"):
+            row["reasoning_partial"] = True
         raw_values = item.get("raw_models")
         if not isinstance(raw_values, list):
             raw_values = [item.get("raw_model")] if item.get("raw_model") else []
@@ -311,7 +309,8 @@ def ccusage_day_models(row: dict[str, Any]) -> list[dict[str, Any]]:
                 "output": safe_int(values.get("outputTokens")),
                 "cache_create": safe_int(values.get("cacheCreationTokens")),
                 "cache_read": safe_int(values.get("cacheReadTokens")),
-                "reasoning": safe_int(values.get("reasoningOutputTokens")),
+                "reasoning": values.get("reasoningOutputTokens"),
+                "reasoning_partial": values.get("reasoning_partial", False),
                 "pricing_version": str(values.get("pricingVersion") or "legacy"),
                 "pricing_provenance": str(
                     values.get("pricingProvenance") or "legacy"
@@ -336,31 +335,6 @@ def parse_codex_date(value: str) -> dt.datetime | None:
         except ValueError:
             continue
     return None
-
-
-def parse_iso_date(value: str) -> dt.datetime | None:
-    if not value:
-        return None
-    try:
-        return dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-
-
-def fmt_range(first: str, last: str) -> str:
-    return f"{first} to {last}" if first and last else first or last or "unknown"
-
-
-def daily_range(daily: list[dict[str, Any]], codex: bool = False) -> tuple[str, str]:
-    dates: list[dt.datetime] = []
-    for row in daily:
-        raw = str(row.get("date") or "")
-        parsed = parse_codex_date(raw) if codex else parse_iso_date(raw)
-        if parsed:
-            dates.append(parsed)
-    if not dates:
-        return "", ""
-    return min(dates).strftime("%Y-%m-%d"), max(dates).strftime("%Y-%m-%d")
 
 
 def resolve_tz(name: str) -> dt.tzinfo:
@@ -447,17 +421,6 @@ def empty_daily_row(date_key: str) -> dict[str, Any]:
     return row
 
 
-ONEAPI_ROW_FIELDS = (
-    "oneapi_tokens",
-    "oneapi_cost",
-    "oneapi_input",
-    "oneapi_output",
-    "oneapi_cache_read",
-    "oneapi_cache_write",
-    "oneapi_requests",
-)
-
-
 def recompute_daily_total(row: dict[str, Any]) -> None:
     row["total_tokens"] = sum(
         safe_int(row.get(f"{prefix}_tokens")) for prefix in TOOL_TOKEN_FIELDS
@@ -476,20 +439,6 @@ def has_daily_activity(row: dict[str, Any]) -> bool:
         )
         or safe_int(row.get("oneapi_requests"))
     )
-
-
-def copy_oneapi_fields(target: dict[str, Any], source: dict[str, Any]) -> None:
-    for key in ONEAPI_ROW_FIELDS:
-        target[key] = (
-            safe_float(source.get(key))
-            if key == "oneapi_cost"
-            else safe_int(source.get(key))
-        )
-
-
-def clear_oneapi_fields(row: dict[str, Any]) -> None:
-    for key in ONEAPI_ROW_FIELDS:
-        row[key] = 0.0 if key == "oneapi_cost" else 0
 
 
 def apply_oneapi_point(row: dict[str, Any], point: dict[str, Any]) -> None:
@@ -1045,55 +994,13 @@ def reconcile_oneapi_payload(
 
 
 def reconcile_oneapi_rows(
-    current_rows: list[dict[str, Any]],
-    prior_rows: list[dict[str, Any]],
-    oneapi_data: dict[str, Any],
+    current_rows: list[dict[str, Any]], oneapi_data: dict[str, Any],
 ) -> list[dict[str, Any]]:
-    """Preserve durable history and replace only a complete fetched window."""
-    by_date = {
-        str(row.get("date")): dict(row)
-        for row in current_rows
-        if isinstance(row, dict) and row.get("date")
-    }
-
-    for prior in prior_rows:
-        if not isinstance(prior, dict) or not prior.get("date"):
-            continue
-        date_key = str(prior["date"])
-        if not (
-            safe_int(prior.get("oneapi_tokens"))
-            or safe_float(prior.get("oneapi_cost"))
-            or safe_int(prior.get("oneapi_requests"))
-        ):
-            continue
-        row = by_date.setdefault(date_key, empty_daily_row(date_key))
-        copy_oneapi_fields(row, prior)
-
-    if oneapi_data.get("available") and oneapi_data.get("complete"):
-        window = oneapi_data.get("window")
-        window = window if isinstance(window, dict) else {}
-        window_start = str(window.get("start") or "")
-        window_end = str(window.get("end") or "")
-        if not window_start or not window_end:
-            raise ValueError("complete One API collection is missing its window")
-
-        for date_key, row in by_date.items():
-            if window_start <= date_key <= window_end:
-                clear_oneapi_fields(row)
-
-        for point in oneapi_data.get("daily_timeline") or []:
-            if not isinstance(point, dict) or not point.get("date"):
-                continue
-            date_key = str(point["date"])
-            row = by_date.setdefault(date_key, empty_daily_row(date_key))
-            apply_oneapi_point(row, point)
-    else:
-        for point in oneapi_data.get("daily_timeline") or []:
-            if not isinstance(point, dict) or not point.get("date"):
-                continue
-            date_key = str(point["date"])
-            row = by_date.setdefault(date_key, empty_daily_row(date_key))
-            apply_oneapi_point(row, point)
+    """Apply the already reconciled gateway timeline once per date."""
+    by_date = {row["date"]: row for row in current_rows}
+    for point in oneapi_data.get("daily_timeline") or []:
+        key = point["date"]
+        apply_oneapi_point(by_date.setdefault(key, empty_daily_row(key)), point)
 
     result: list[dict[str, Any]] = []
     for date_key in sorted(by_date):
@@ -1126,12 +1033,6 @@ def usage_daily_rows(payload: Any) -> list[dict[str, Any]]:
     else:
         rows = []
     return [row for row in rows if isinstance(row, dict)]
-
-
-def usage_totals(payload: Any) -> dict[str, Any]:
-    if isinstance(payload, dict) and isinstance(payload.get("totals"), dict):
-        return payload["totals"]
-    return {}
 
 
 def merge_daily_timeline(
@@ -1382,8 +1283,14 @@ def fetch_cursor_usage(
             model_tokens = (
                 input_tokens + output_tokens + cache_write_tokens + cache_read_tokens
             )
-            cursor_day_models[day_key][model_name]["tokens"] += model_tokens
-            cursor_day_models[day_key][model_name]["cost"] += charged_cents / 100
+            model = cursor_day_models[day_key][model_name]
+            model["tokens"] += model_tokens
+            model["cost"] += charged_cents / 100
+            if model_tokens:
+                model["input"] = model.get("input", 0) + input_tokens
+                model["output"] = model.get("output", 0) + output_tokens
+                model["cache_read"] = model.get("cache_read", 0) + cache_read_tokens
+                model["cache_write"] = model.get("cache_write", 0) + cache_write_tokens
         if len(events) < page_size or (
             expected_event_count is not None
             and page * page_size >= expected_event_count
@@ -1765,9 +1672,8 @@ def ensure_ccusage_model_breakdowns(payload: dict[str, Any]) -> set[int]:
                         values.get("cacheCreationTokens")
                     ),
                     "cacheReadTokens": safe_int(values.get("cacheReadTokens")),
-                    "reasoningOutputTokens": safe_int(
-                        values.get("reasoningOutputTokens")
-                    ),
+                    "reasoningOutputTokens": values.get("reasoningOutputTokens"),
+                    "reasoning_partial": values.get("reasoning_partial", False),
                     "totalTokens": safe_int(values.get("totalTokens")),
                     "cost": safe_float(
                         values.get("costUSD")
@@ -2135,6 +2041,7 @@ def codex_daily_from_jsonl(
                                 "event_dt": event_dt,
                                 "snapshot": snapshot,
                                 "last_counts": last_counts,
+                                "reasoning_reported": last.get("reasoning_output_tokens") is not None,
                                 "model": file_model,
                             }
                         )
@@ -2239,12 +2146,15 @@ def codex_daily_from_jsonl(
             if model_key == "codex-auto-review":
                 model_key = "gpt-5.5"
             macc = model_usage.setdefault(day, {}).setdefault(
-                model_key, {"input": 0, "cache_read": 0, "output": 0, "reasoning": 0}
+                model_key, {"input": 0, "cache_read": 0, "output": 0}
             )
             macc["input"] += input_tokens
             macc["cache_read"] += cached_input
             macc["output"] += output_tokens
-            macc["reasoning"] += reasoning
+            if event["reasoning_reported"]:
+                macc["reasoning"] = macc.get("reasoning", 0) + reasoning
+            elif output_tokens:
+                macc["reasoning_partial"] = True
 
     scan_complete = not any(scan_errors.values())
 
@@ -2263,7 +2173,8 @@ def codex_daily_from_jsonl(
                 "inputTokens": macc["input"] - macc["cache_read"],
                 "cacheReadTokens": macc["cache_read"],
                 "outputTokens": macc["output"],
-                "reasoningOutputTokens": macc["reasoning"],
+                "reasoningOutputTokens": macc.get("reasoning"),
+                "reasoning_partial": macc.get("reasoning_partial", False),
                 "totalTokens": macc["input"] + macc["output"],
                 "costUSD": 0.0,
             }
@@ -2355,33 +2266,6 @@ SOURCE_STATUS_DEFAULT_ERROR = {
     "cursor": "cursor_unavailable",
     "oneapi": "oneapi_unavailable",
 }
-PUBLIC_ONEAPI_FIELDS = {
-    "accounting_version",
-    "available",
-    "captured_at",
-    "claude",
-    "codex",
-    "complete",
-    "daily_timeline",
-    "excluded",
-    "history",
-    "included_request_count",
-    "key2",
-    "legacy_comate",
-    "legacy_history_discarded",
-    "ownership_rule",
-    "ownership_rule_version",
-    "raw_totals",
-    "request_count",
-    "stale",
-    "scope",
-    "snapshot_id",
-    "timezone",
-    "totals",
-    "unclassified",
-    "window",
-}
-
 
 def public_source_error(source: str, value: Any) -> str:
     raw = str(value or "")
@@ -2442,42 +2326,199 @@ def public_source_status(value: Any) -> dict[str, dict[str, Any]]:
     return result
 
 
-def public_oneapi_payload(value: Any) -> dict[str, Any]:
-    if not isinstance(value, dict):
-        return {}
+def ledger_family(tool: str, name: str) -> str:
+    """Only gateway traffic outside the three named tools needs a family."""
+    if tool != "oneapi":
+        return tool.title()
+    words = oneapi_usage.model_words(name.rsplit("/", 1)[-1])
+    if not words or words[0] in {"legacy", "unclassified", "unknown", "auto", "unattributed", "comate"}:
+        return "Other"
+    spelling = {"deepseek": "DeepSeek", "minimax": "MiniMax", "glm": "GLM", "ernie": "ERNIE"}
+    return spelling.get(words[0], words[0].title())
+
+
+def gateway_model_index(gateway: dict[str, Any]) -> dict[tuple[str, str, str], dict[str, Any]]:
+    """Amounts belong to the gateway portion, even for a mixed local/GPT model."""
+    index = {}
+    for owner in ("oneapi", *GATEWAY_FAMILIES):
+        series = gateway if owner == "oneapi" else gateway.get(owner) or {}
+        for point in series.get("daily_timeline") or []:
+            if point.get("source") == "comate-local":
+                continue
+            for model in point.get("model_breakdowns") or []:
+                if not model["total_tokens"] and not model["quota_total"]:
+                    # A requests-only model has no reportable usage or charge.
+                    continue
+                key = point["date"], owner, model["model"]
+                if key in index:
+                    raise ValueError(f"duplicate gateway model: {key}")
+                index[key] = model
+    return index
+
+
+def ledger_day(row: dict[str, Any], charges: dict) -> dict[str, Any]:
+    date = row["date"]
+    models = []
+    by_family = {}
+    writes = {}
+    for tool in TOOL_TOKEN_FIELDS:
+        family_cache = sum(safe_int(row.get(f"{tool}_{f}")) for f in ("cache_read", "cache_write", "cache_create"))
+        if tool != "oneapi":
+            by_family[tool.title()] = family_cache
+            writes[tool.title()] = safe_int(row.get(f"{tool}_cache_write")) + safe_int(row.get(f"{tool}_cache_create"))
+        for item in row.get(f"{tool}_models") or []:
+            name = item["model"]
+            family = ledger_family(tool, name)
+            parts = item.get("components_complete")
+            write = safe_int(item.get("cache_write")) + safe_int(item.get("cache_create"))
+            cache = safe_int(item.get("cache_read")) + write
+            if tool == "oneapi":
+                by_family[family] = by_family.get(family, 0) + cache
+            model = {
+                "family": family, "name": name, "tokens": item["tokens"],
+                "cost": item["cost"], "cache": cache if parts else None,
+                "input": item.get("input", 0) if parts else None,
+                "output": item.get("output", 0) if parts else None,
+                "unpriced": item.get("pricing_provenance") == "unpriced",
+                "gateway": None, "external": None,
+            }
+            reasoning = item.get("reasoning") if parts and item["tokens"] else None
+            if reasoning is not None and not 0 <= reasoning <= model["output"]:
+                raise ValueError(f"reasoning exceeds output on {date} for {name}")
+            model["reasoning"] = reasoning
+            g = charges.pop((date, tool, name), None)
+            if g:
+                external = safe_int(g.get("key2_quota"))
+                if g["total_tokens"] > item["tokens"] or not 0 <= external <= g["quota_total"]:
+                    raise ValueError(f"inconsistent gateway split on {date} for {name}")
+                if g["account_requests"] or g["total_tokens"] > g.get("key2_tokens", 0):
+                    model["gateway"] = oneapi_usage.quota_to_cny(g["quota_total"] - external)
+                if g.get("pricing_provenance") == "unpriced":
+                    model["unpriced"] = True
+                else:
+                    model["external"] = oneapi_usage.quota_to_cny(external)
+                model["requests"] = g["count"]
+                if g.get("key2_tokens"):
+                    model["externalTokens"] = g["key2_tokens"]
+                # Local Codex and gateway GPT can use the very same ID. Persist
+                # the gateway components so the next merge adds them only once.
+                if tool == "codex":
+                    model["gatewayTokens"] = g["total_tokens"]
+                    model["gatewayCache"] = g["cache_read_tokens"] + g["cache_write_tokens"]
+                    model["gatewayOutput"] = g["output_tokens"]
+                    # Pricing folds gateway writes into reads. Restore the measured
+                    # split for the ledger without repricing the model.
+                    model["gatewayCacheWrite"] = g["gateway_cache_write_tokens"]
+                    if model["gatewayCacheWrite"] is not None:
+                        write += model["gatewayCacheWrite"]
+            if reasoning is not None and (item.get("reasoning_partial") or model.get("gatewayOutput")):
+                model["reasoningPartial"] = True
+            unknown_split = g and g.get("gateway_cache_write_tokens", 0) is None
+            if write > cache:
+                raise ValueError(f"cache writes exceed total cache on {date} for {name}")
+            model["cacheWrite"] = write if parts and not unknown_split else None
+            model["cacheRead"] = cache - write if parts and not unknown_split else None
+            if unknown_split:
+                writes[family] = None
+            elif tool in ("oneapi", "codex") and writes.get(family, 0) is not None:
+                writes[family] = writes.get(family, 0) + write
+            models.append(model)
+
+    def amount(key):
+        amounts = [m[key] for m in models if m[key] is not None]
+        return round(math.fsum(amounts), 6) if amounts else None
+
+    cache_total = sum(by_family.values())
+    cache_write = sum(writes.values()) if None not in writes.values() else None
+    inputs = sum(safe_int(row.get(f"{tool}_input")) for tool in TOOL_TOKEN_FIELDS)
+    outputs = sum(safe_int(row.get(f"{tool}_output")) for tool in TOOL_TOKEN_FIELDS)
+    complete = inputs + outputs + cache_total == sum(m["tokens"] for m in models)
+    day = {
+        "date": date, "models": models, "cache": cache_total,
+        "input": inputs if complete else None, "output": outputs if complete else None,
+        "cacheRead": cache_total - cache_write if cache_write is not None else None,
+        "cacheWrite": cache_write, "byFamilyCacheWrite": writes,
+        "reasoning": amount("reasoning"),
+        "byFamilyCache": by_family, "gateway": amount("gateway"), "external": amount("external"),
+    }
+    if day["reasoning"] is not None and any(
+        m.get("reasoningPartial") or (m["reasoning"] is None and (m["output"] or (m["output"] is None and m["tokens"])))
+        for m in models
+    ):
+        day["reasoningPartial"] = True
+    # Legacy account rows may have a reliable family split but no model split.
+    if any(m["family"] == "Claude" and "requests" not in m for m in models):
+        day["claude"] = {"input": row.get("claude_input"), "output": row.get("claude_output")}
+    if row.get("cursor_tokens") or row.get("cursor_cost") or row.get("cursor_snapshot_complete") is False:
+        day["cursor"] = {
+            "input": safe_int(row.get("cursor_input")),
+            "output": safe_int(row.get("cursor_output")),
+            "cacheWrite": safe_int(row.get("cursor_cache_write")),
+            "snapshotComplete": row.get("cursor_snapshot_complete", True),
+            "pricingComplete": row.get("cursor_pricing_complete", True),
+            "pricingVersion": row.get("cursor_pricing_version", CURSOR_PRICING_VERSION),
+        }
+    return day
+
+
+def ledger_payload(
+    daily_rows: list[dict], gateway: dict, sources: dict, *,
+    timezone: str, cursor_from: str = "", cursor_pricing: str = "",
+) -> dict[str, Any]:
+    """Return only the ledger fields needed by readers and future refreshes."""
+    sources = public_source_status(sources)
+    charges = gateway_model_index(gateway)
+    first = min((key[0] for key in charges), default=None)
+    days = [ledger_day(row, charges) for row in daily_rows]
+    if charges:
+        raise ValueError(f"unmatched gateway model on {next(iter(charges))[0]}")
     return {
-        key: copy.deepcopy(item)
-        for key, item in value.items()
-        if key in PUBLIC_ONEAPI_FIELDS
+        "generatedAt": dt.datetime.now(tz=resolve_tz(timezone)).isoformat(timespec="seconds"),
+        "timezone": timezone,
+        "sources": sources,
+        "gatewayStart": first,
+        "gatewayEnd": sources["oneapi"]["window_end"] or None,
+        "cursorMutableFrom": cursor_from,
+        "cursorPricingVersion": cursor_pricing,
+        "pricingVersion": PRICING_VERSION,
+        "days": days,
     }
 
 
-def gateway_charge_note(oneapi: Any) -> str:
-    """State what the gateway actually charged in its latest collected window."""
-    oneapi = oneapi if isinstance(oneapi, dict) else {}
-    window = oneapi.get("window") if isinstance(oneapi.get("window"), dict) else {}
-    start = str(window.get("start") or "")
-    end = str(window.get("end") or "")
-    if not (start and end):
-        return ""
-
-    def charged_cny(points: Any) -> float:
-        return oneapi_usage.quota_to_cny(
-            sum(
-                safe_int(point.get("quota"))
-                for point in (points if isinstance(points, list) else [])
-                if isinstance(point, dict) and start <= str(point.get("date") or "") <= end
-            )
-        )
-
-    claude = charged_cny((oneapi.get("claude") or {}).get("daily_timeline"))
-    codex = charged_cny((oneapi.get("codex") or {}).get("daily_timeline"))
-    other = charged_cny(oneapi.get("daily_timeline"))
-    return (
-        f"Gateway charges total approximately ¥{claude + codex + other:,.0f} for {start} to {end}: "
-        f"Claude ¥{claude:,.0f}, Codex ¥{codex:,.0f}, other models ¥{other:,.0f} "
-        "(external keys are estimated, excluding unpriced usage). "
-    )
+def retained_account_rows(days: list[dict]) -> list[dict]:
+    """Read only Cursor and pre-gateway Claude facts. Codex comes from Macs."""
+    rows = []
+    for day in days:
+        row = {"date": day["date"]}
+        for family in ("Cursor", "Claude"):
+            prefix = family.lower()
+            models = [m for m in day["models"] if m["family"] == family and "requests" not in m]
+            if not models and not (family == "Cursor" and day.get("cursor")):
+                continue
+            row[prefix + "_tokens"] = sum(m["tokens"] for m in models)
+            row[prefix + "_cost"] = math.fsum(m["cost"] for m in models)
+            writes = day["byFamilyCacheWrite"].get(family, 0)
+            row[prefix + "_cache_read"] = day["byFamilyCache"].get(family, 0) - writes
+            row[prefix + ("_cache_create" if family == "Claude" else "_cache_write")] = writes
+            row[prefix + "_models"] = [
+                {"model": m["name"], "tokens": m["tokens"], "cost": m["cost"],
+                 "input": m["input"], "output": m["output"],
+                 "cache_read": m["cacheRead"], "cache_write": m["cacheWrite"]}
+                for m in models
+            ]
+        if "claude" in day:
+            row["claude_input"] = day["claude"]["input"]
+            row["claude_output"] = day["claude"]["output"]
+        cursor = day.get("cursor")
+        if cursor:
+            row["cursor_input"] = cursor["input"]
+            row["cursor_output"] = cursor["output"]
+            row["cursor_snapshot_complete"] = cursor["snapshotComplete"]
+            row["cursor_pricing_complete"] = cursor["pricingComplete"]
+            row["cursor_pricing_version"] = cursor["pricingVersion"]
+        if len(row) > 1:
+            rows.append(row)
+    return rows
 
 
 def source_lag_days(today: str, window_end: str) -> int | None:
@@ -2576,8 +2617,8 @@ def reconcile_source_status(
     today: str,
 ) -> dict[str, dict[str, Any]]:
     prior_status = (
-        prior_payload.get("source_status")
-        if isinstance(prior_payload.get("source_status"), dict)
+        prior_payload.get("sources")
+        if isinstance(prior_payload.get("sources"), dict)
         else {}
     )
     result: dict[str, dict[str, Any]] = {}
@@ -2662,11 +2703,11 @@ def reconcile_source_status(
 
 
 def cursor_mutable_from(payload: dict[str, Any], today: str) -> str:
-    if str(payload.get("cursor_pricing_version") or "") != CURSOR_PRICING_VERSION:
+    if str(payload.get("cursorPricingVersion") or "") != CURSOR_PRICING_VERSION:
         # Reopen the returned event window once when the authoritative cost
         # field changes. Dates absent from the API remain preserved.
         return ""
-    raw = str(payload.get("cursor_mutable_from") or "").strip()
+    raw = str(payload.get("cursorMutableFrom") or "").strip()
     if not raw:
         # Legacy reports froze each previous snapshot too early.  Reopen the
         # complete API history once; the next successful write persists today.
@@ -2880,15 +2921,6 @@ def collect_local_machine(
 
     comate = comate_usage.parse_comate(home, timezone)
     codex_rows = usage_daily_rows(codex_usage)
-    codex_first, codex_last = daily_range(codex_rows, codex=True)
-    codex_totals = usage_totals(codex_usage)
-
-    codex_summary = {
-        "tool": "Codex",
-        "history": fmt_range(codex_first, codex_last),
-        "cost": safe_float(codex_totals.get("costUSD")),
-        "total_tokens": safe_int(codex_totals.get("totalTokens")),
-    }
     codex_pts_all = codex_daily_points(usage_daily_rows(model_codex_usage))
     codex_pts = codex_daily_points(codex_rows)
     if since:
@@ -2943,7 +2975,6 @@ def collect_local_machine(
         "today": today,
         "comate": comate,
         "fragment_meta": fragment_meta,
-        "codex_summary": codex_summary,
     }
 
 
@@ -3025,18 +3056,18 @@ def backfill_codex_cache_report(
         usage_payload = json.loads(usage_json_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         raise ValueError(f"could not read merged usage JSON: {usage_json_path}: {exc}") from exc
-    if not isinstance(usage_payload, dict) or not isinstance(usage_payload.get("daily"), list):
-        raise ValueError(f"merged usage JSON has no daily list: {usage_json_path}")
+    if not isinstance(usage_payload, dict) or not isinstance(usage_payload.get("days"), list):
+        raise ValueError(f"merged usage JSON has no days list: {usage_json_path}")
 
     updated_usage_daily, usage_stats = machine_fragments.backfill_merged_usage_codex_cache_daily(
-        list(usage_payload.get("daily") or []), fragments
+        list(usage_payload.get("days") or []), fragments
     )
 
     if not dry_run:
         fragment_payload = dict(fragment)
         fragment_payload["daily"] = updated_fragment_daily
         updated_usage_payload = dict(usage_payload)
-        updated_usage_payload["daily"] = updated_usage_daily
+        updated_usage_payload["days"] = updated_usage_daily
         machine_fragments.write_json_transaction(
             [
                 (fragment_path, fragment_payload),
@@ -3073,16 +3104,17 @@ def collect_usage(
     mid = machine_fragments.resolve_machine_id(machine_id)
     machines_path = Path(machines_dir) if machines_dir else DEFAULT_MACHINES_DIR
     prior_usage = usage_json_path or (REPO_ROOT / "public" / "usage.json")
-    prior_payload = load_usage_payload(prior_usage)
-    cursor_fallback_note = ""
+    prior_payload = json.loads(prior_usage.read_text(encoding="utf-8")) if prior_usage.is_file() else {}
+    if not isinstance(prior_payload, dict) or (prior_payload and not isinstance(prior_payload.get("days"), list)):
+        raise ValueError("expected a ledger with days[]; refusing to replace an unknown format")
+    prior_rows = retained_account_rows(prior_payload.get("days", []))
     today = local_today(timezone)
     attempted_at = dt.datetime.now().astimezone().isoformat(timespec="seconds")
     prior_cursor_pricing_version = str(
-        prior_payload.get("cursor_pricing_version") or ""
+        prior_payload.get("cursorPricingVersion") or ""
     )
     next_cursor_pricing_version = prior_cursor_pricing_version
     cursor_reconciliation_stats: dict[str, Any] = {}
-    fragment_meta: dict[str, Any] = {}
     cursor_status_error = ""
 
     if not merge_only:
@@ -3094,16 +3126,14 @@ def collect_usage(
             force_reseed=force_reseed,
         )
         today = str(local["today"])
-        fragment_meta = local["fragment_meta"]
 
     if merge or merge_only:
         status_fragments = machine_fragments.load_machine_fragments_strict(machines_path)
         validate_fragment_timezones(status_fragments, timezone)
-        local_merged, machine_ids = machine_fragments.merge_local_fragments(
+        local_merged, _ = machine_fragments.merge_local_fragments(
             status_fragments, empty_daily_row, TOOL_TOKEN_FIELDS, safe_int, safe_float,
         )
     else:
-        machine_ids = [mid]
         seeded = machine_fragments.load_machine_fragment(machines_path, mid) or {}
         status_fragments = [seeded] if seeded else []
         local_merged = [r for r in (seeded.get("daily") or []) if isinstance(r, dict)]
@@ -3120,17 +3150,14 @@ def collect_usage(
             current_fragment["legacy_comate"]
             if isinstance(current_fragment.get("legacy_comate"), dict) else {}
         )
-        codex_summary = {"tool": "Codex", "history": "from fragments", "cost": 0, "total_tokens": 0}
     else:
         comate = local["comate"]
-        codex_summary = local["codex_summary"]
-    claude_summary = {"tool": "Claude Code", "history": "from oneapi", "cost": 0, "total_tokens": 0}
 
     # Seed the account series exactly once from the same snapshot as its coverage.
     # Apply only newly fetched points; out-of-window and failed queries retain history.
     rows_by_date = {row["date"]: row for row in local_merged}
     prior_cursor_activity = ""
-    for row in prior_payload.get("daily") or []:
+    for row in prior_rows:
         if not isinstance(row, dict) or not row.get("date"):
             continue
         date_key = str(row["date"])
@@ -3144,7 +3171,7 @@ def collect_usage(
         overlay_prior_cursor_row(rows_by_date[date_key], row)
 
     mutable_from = cursor_mutable_from(prior_payload, today)
-    prior_status_map = prior_payload.get("source_status")
+    prior_status_map = prior_payload.get("sources")
     if not isinstance(prior_status_map, dict):
         prior_status_map = {}
     prior_cursor_status = prior_status_map.get("cursor")
@@ -3165,8 +3192,6 @@ def collect_usage(
         cursor_refresh_error = cursor_usage.get("error") or "Cursor API response was incomplete"
         print(f"WARN: Cursor refresh failed: {cursor_refresh_error}", file=sys.stderr)
         cursor_status_error = "cursor_incomplete" if cursor_usage.get("available") else "cursor_unavailable"
-        if prior_cursor_activity:
-            cursor_fallback_note = "Cursor refresh failed; kept prior usage.json Cursor series."
 
     daily_rows = machine_fragments.apply_cursor_points(
         list(rows_by_date.values()), cursor_pts, empty_daily_row, apply_tool_point, safe_int, safe_float,
@@ -3187,25 +3212,7 @@ def collect_usage(
 
     # One API is the residual gateway source. Historical local Comate records are
     # retained under it only when no gateway record exists for the same date.
-    prior_rows = [
-        row for row in (prior_payload.get("daily") or []) if isinstance(row, dict)
-    ]
-    prior_oneapi = (
-        prior_payload.get("oneapi")
-        if isinstance(prior_payload.get("oneapi"), dict)
-        else {}
-    )
-    prior_oneapi_compatible = (
-        safe_int(prior_oneapi.get("accounting_version"))
-        == oneapi_usage.ACCOUNTING_VERSION
-    )
-    legacy_oneapi_present = any(
-        safe_int(row.get("oneapi_tokens"))
-        or safe_float(row.get("oneapi_cost"))
-        or safe_int(row.get("oneapi_requests"))
-        for row in prior_rows
-    )
-    durable_oneapi_rows = prior_rows if prior_oneapi_compatible else []
+    prior_oneapi = oneapi_usage.retained_gateway(prior_payload)
     oneapi_data: dict[str, Any] = {}
     oneapi_cache_loaded = False
     oneapi_refresh_complete = False
@@ -3224,9 +3231,6 @@ def collect_usage(
             print(f"INFO: loaded pre-cached One API snapshot from {oneapi_cache_path}", file=sys.stderr)
             oneapi_refresh_complete = True
             oneapi_data["stale"] = False
-            oneapi_data["legacy_history_discarded"] = bool(
-                legacy_oneapi_present and not prior_oneapi_compatible
-            )
             oneapi_cache_loaded = True
         except Exception as exc:
             print(f"WARN: failed to load cached One API snapshot; falling back to live fetch: {exc}", file=sys.stderr)
@@ -3274,13 +3278,8 @@ def collect_usage(
             if not oneapi_refresh_complete:
                 oneapi_status_error = "oneapi_incomplete"
             oneapi_data["stale"] = False
-            oneapi_data["legacy_history_discarded"] = bool(
-                legacy_oneapi_present and not prior_oneapi_compatible
-            )
         except Exception as exc:
             note = f"One API refresh failed; kept prior compatible series: {exc}"
-            if legacy_oneapi_present and not prior_oneapi_compatible:
-                note += " Legacy pre-v2 One API values were not retained."
             print(f"WARN: {note}", file=sys.stderr)
             oneapi_status_error = (
                 str(exc.error_code)
@@ -3299,21 +3298,9 @@ def collect_usage(
     if oneapi_refresh_complete:
         oneapi_data = add_key2_usage(
             oneapi_data, status_fragments, timezone=timezone,
-            prior=prior_oneapi if prior_oneapi_compatible else None,
+            prior=prior_oneapi,
         )
 
-    if not comate and isinstance(prior_oneapi.get("legacy_comate"), dict):
-        comate = {
-            "history": prior_oneapi["legacy_comate"].get("history") or {},
-            "total_tokens": safe_int(
-                prior_oneapi["legacy_comate"].get("total_tokens")
-            ),
-            "daily_timeline": [
-                point
-                for point in (prior_oneapi.get("daily_timeline") or [])
-                if isinstance(point, dict) and point.get("source") == "comate-local"
-            ],
-        }
     oneapi_data = reconcile_oneapi_payload(prior_oneapi, oneapi_data, comate)
 
     prior_oneapi_status = (
@@ -3324,15 +3311,7 @@ def collect_usage(
     prior_oneapi_last_success = str(
         prior_oneapi_status.get("last_success_at") or ""
     )
-    prior_oneapi_has_durable_data = prior_oneapi_compatible and (
-        bool(prior_oneapi.get("daily_timeline"))
-        or any(
-            safe_int(row.get("oneapi_tokens"))
-            or safe_float(row.get("oneapi_cost"))
-            or safe_int(row.get("oneapi_requests"))
-            for row in durable_oneapi_rows
-        )
-    )
+    prior_oneapi_has_durable_data = bool(prior_oneapi)
     local_source_attempt = local_fragment_source_attempt(
         status_fragments,
         timezone,
@@ -3419,11 +3398,7 @@ def collect_usage(
         daily_rows,
         codex_data_from_oneapi(oneapi_data),
     )
-    daily_rows = reconcile_oneapi_rows(
-        daily_rows,
-        durable_oneapi_rows,
-        oneapi_data,
-    )
+    daily_rows = reconcile_oneapi_rows(daily_rows, oneapi_data)
     # Codex and Claude Code are compared at list price; One API keeps the
     # gateway's actual charge.
     apply_list_prices(daily_rows)
@@ -3436,99 +3411,10 @@ def collect_usage(
                 label="Legacy unknown",
             )
 
-    # Recompute per-tool summary totals from merged daily for UI cards
-    def sum_prefix(prefix: str) -> tuple[int, float, str]:
-        tokens = sum(safe_int(r.get(f"{prefix}_tokens")) for r in daily_rows)
-        cost = sum(safe_float(r.get(f"{prefix}_cost")) for r in daily_rows)
-        dates = [str(r.get("date")) for r in daily_rows if safe_int(r.get(f"{prefix}_tokens")) or safe_float(r.get(f"{prefix}_cost"))]
-        hist = fmt_range(dates[0], dates[-1]) if dates else "unknown"
-        return tokens, cost, hist
-
-    for summary, prefix in (
-        (codex_summary, "codex"),
-        (claude_summary, "claude"),
-    ):
-        tokens, cost, hist = sum_prefix(prefix)
-        summary["total_tokens"] = tokens
-        summary["cost"] = cost
-        if summary.get("history") in ("from fragments", "from oneapi", "unknown", "") or merge:
-            summary["history"] = hist
-
-    tokens_c, cost_c, hist_c = sum_prefix("cursor")
-    cursor_summary = {
-        "tool": "Cursor", "history": hist_c, "cost": cost_c, "total_tokens": tokens_c,
-    }
-
-    tokens_o, cost_o, hist_o = sum_prefix("oneapi")
-    oneapi_summary = {
-        "tool": "One API",
-        "history": hist_o,
-        "cost": cost_o,
-        "total_tokens": tokens_o,
-        "requests": sum(safe_int(row.get("oneapi_requests")) for row in daily_rows),
-    }
-
-    for summary, prefix in (
-        (codex_summary, "codex"),
-        (claude_summary, "claude"),
-        (cursor_summary, "cursor"),
-        (oneapi_summary, "oneapi"),
-    ):
-        summary["models"] = merge_models(
-            *(row.get(f"{prefix}_models") for row in daily_rows)
-        )
-
-    span_first, span_last = "", ""
-    if daily_rows:
-        span_first, span_last = daily_rows[0]["date"], daily_rows[-1]["date"]
-
-    generated_at = dt.datetime.now().astimezone().isoformat(timespec="seconds")
-    report_snapshot_id = stable_snapshot_id(
-        {
-            "schema_version": PUBLIC_SCHEMA_VERSION,
-            "pricing_version": PRICING_VERSION,
-            "cursor_pricing_version": next_cursor_pricing_version,
-            "machines": machine_ids,
-            "cursor_snapshot_id": cursor_usage.get("snapshot_id"),
-            "oneapi_snapshot_id": oneapi_data.get("snapshot_id"),
-            "daily": daily_rows,
-        }
+    return ledger_payload(
+        daily_rows, oneapi_data, source_status, timezone=timezone,
+        cursor_from=next_cursor_mutable_from, cursor_pricing=next_cursor_pricing_version,
     )
-    return {
-        "schema_version": PUBLIC_SCHEMA_VERSION,
-        "pricing_version": PRICING_VERSION,
-        "captured_at": generated_at,
-        "snapshot_id": report_snapshot_id,
-        "generated_at": generated_at,
-        "timezone": timezone,
-        "machine_id": mid,
-        "machines": machine_ids,
-        "machines_dir": str(machines_path),
-        "tools": [codex_summary, claude_summary, cursor_summary, oneapi_summary],
-        "fragment_meta": fragment_meta,
-        "cursor": cursor_usage,
-        "oneapi": oneapi_data,
-        "daily_timeline_rows": daily_rows,
-        "timeline_meta": {
-            "span": fmt_range(span_first, span_last),
-        },
-        "cursor_fallback_note": cursor_fallback_note,
-        "cursor_mutable_from": next_cursor_mutable_from,
-        "cursor_pricing_version": next_cursor_pricing_version,
-        "cursor_reconciliation": cursor_reconciliation_stats,
-        "source_status": source_status,
-    }
-
-
-def render_html(data: dict[str, Any]) -> str:
-    return legacy_renderer.render_html(data, pricing_version=PRICING_VERSION)
-
-
-CARD_BREAKDOWNS = legacy_renderer.CARD_BREAKDOWNS
-fmt_compact = legacy_renderer.fmt_compact
-esc = legacy_renderer.esc
-chrome_path = legacy_renderer.chrome_path
-render_png = legacy_renderer.render_png
 
 
 def main() -> int:
@@ -3541,17 +3427,17 @@ def main() -> int:
     parser.add_argument(
         "--out",
         default="",
-        help="Output HTML path (legacy single-file report). Default: /tmp/ai-usage-comparison-<timestamp>.html",
+        help="Output a standalone, interactive copy of the ledger.",
     )
     parser.add_argument(
         "--json-out",
         default="",
-        help="Write usage payload JSON for the Astryx web app (public/usage.json).",
+        help="Write the ledger consumed by the site (public/usage.json).",
     )
     parser.add_argument(
         "--png",
         default="",
-        help="Optional: also write a static PNG via headless Chrome (works when ECharts is embedded or network OK).",
+        help="Optional: also write a static PNG via headless Chrome.",
     )
     parser.add_argument(
         "--today",
@@ -3724,138 +3610,40 @@ def main() -> int:
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
 
-    tmp_dir = Path(tempfile.mkdtemp(prefix="ai-usage-image-"))
-    try:
-        data = collect_usage(
-            home,
-            args.timezone,
-            max(1, args.cursor_page_size),
-            machine_id=args.machine_id or None,
-            machines_dir=Path(args.machines_dir).expanduser(),
-            merge=not args.no_merge,
-            merge_only=bool(args.merge_only),
-            usage_json_path=(
-                Path(args.json_out).expanduser() if args.json_out else None
-            ),
-            force_reseed=bool(args.force_reseed),
-            oneapi_days=max(1, args.oneapi_days),
-            cursor_full_history=args.cursor_full_history,
-            oneapi_cache_path=(
-                Path(args.oneapi_cache_path).expanduser()
-                if args.oneapi_cache_path
-                else None
-            ),
-            skip_oneapi_live=bool(args.skip_oneapi_live),
-        )
-        if args.json_out:
-            json_path = Path(args.json_out).expanduser()
-            machines = data.get("machines") if isinstance(data.get("machines"), list) else []
-            payload = {
-                "schema_version": data.get("schema_version", PUBLIC_SCHEMA_VERSION),
-                "pricing_version": data.get("pricing_version", PRICING_VERSION),
-                "captured_at": data.get("captured_at"),
-                "snapshot_id": data.get("snapshot_id"),
-                "generated_at": data.get("generated_at"),
-                "timezone": data.get("timezone"),
-                "cursor_mutable_from": data.get("cursor_mutable_from"),
-                "cursor_pricing_version": data.get("cursor_pricing_version"),
-                "cursor_reconciliation": data.get("cursor_reconciliation"),
-                "machine_id": data.get("machine_id"),
-                "machines": machines,
-                "tools": data.get("tools"),
-                "timeline_meta": data.get("timeline_meta"),
-                "source_status": public_source_status(data.get("source_status")),
-                "oneapi": public_oneapi_payload(data.get("oneapi")),
-                "daily": data.get("daily_timeline_rows") or [],
-                "notes": {
-                    "token_breakdown": (
-                        "Cards and tooltips show input, cache, and output tokens per tool. "
-                        "Codex cache = cache read; Claude cache = create + read; "
-                        "Cursor cache = write + read. Claude Code is collected from the "
-                        "One API gateway's Claude model family. "
-                        "Codex totals are the local ~/.codex rollout jsonl summed across "
-                        "public/machines/*.json plus the One API gateway's Codex model "
-                        "family (gateway-routed Codex traffic). Codex runs started with "
-                        "`codex exec --ephemeral` persist no session file and therefore "
-                        "cannot be recorded. "
-                        "One API includes only non-GPT/Codex and non-Claude model families "
-                        "from the gateway, such as Grok and DeepSeek. OpenCode calls made "
-                        "with additional One API keys are logged under other accounts, so "
-                        "each Mac meters them from OpenCode's local database and the "
-                        "key-split ledger and adds them to the same model families. "
-                        "Historical local Comate context deltas are retained under One API "
-                        "only on dates without gateway coverage."
-                    ),
-                    "cost": (
-                        "Codex and Claude Code costs are estimates at official API list "
-                        f"prices, from the checked-in price ledger {PRICING_VERSION} "
-                        "(OpenAI and Anthropic pricing pages): every model's persisted "
-                        "input, output, and cache tokens are priced at standard rates, "
-                        "short-context for GPT, with GPT-5.6 Sol at its regular rate rather "
-                        "than its temporary promotion. Cache pricing uses reported components. "
-                        "Models without a list price, and days stored without per-model "
-                        "tokens, keep their recorded cost. "
-                        "Cursor costs come from the authenticated Dashboard API. "
-                        "One API shows the gateway's actual charge for its other models: "
-                        "quota at 250,000 units/CNY and ~0.14 USD/CNY. External key "
-                        "usage is estimated from this account's own quota per token for "
-                        "the same model in the same window. "
-                        + gateway_charge_note(data.get("oneapi"))
-                        + "Codex daily totals are SUMMED across public/machines/*.json "
-                        "plus the One API gateway's Codex model family; "
-                        "Claude Code and One API are account-level; each publish refreshes "
-                        "the latest 31-day One API window and keeps older days; "
-                        "Cursor refreshes the open account window and keeps its history "
-                        "when the Dashboard API is unavailable or returns incomplete pages; "
-                        "One API keeps its prior series when authentication fails or the "
-                        "usage statistics are incomplete."
-                    ),
-                    "merge": (
-                        f"Merged machine fragments: {', '.join(machines) if machines else '(none)'}. "
-                        "Each Mac atomically updates machines/<id>.json. The first run "
-                        "seeds history; later runs re-collect mutable_from through today, "
-                        "while older dates and higher prior snapshots remain protected."
-                        + (
-                            f" Fragment mode={((data.get('fragment_meta') or {}).get('mode'))}."
-                            if data.get("fragment_meta")
-                            else ""
-                        )
-                        + (
-                            f" {data.get('cursor_fallback_note')}"
-                            if data.get("cursor_fallback_note")
-                            else ""
-                        )
-                    ),
-                },
-            }
-            machine_fragments.write_json_atomic(json_path, payload)
-            print(json_path)
-            print(f"machine_id={data.get('machine_id')} machines={machines}")
-            meta = data.get("fragment_meta") if isinstance(data.get("fragment_meta"), dict) else {}
-            if meta:
-                print(f"fragment_mode={meta.get('mode')} stats={meta.get('stats')}")
-
-        if args.out or args.png:
-            output_html = (
-                Path(args.out).expanduser()
-                if args.out
-                else Path("/tmp")
-                / f"ai-usage-comparison-{dt.datetime.now().strftime('%Y%m%d-%H%M%S')}.html"
-            )
-            html_path = tmp_dir / "comparison.html"
-            html_path.write_text(render_html(data), encoding="utf-8")
-            output_html.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(html_path, output_html)
-            print(output_html)
-            if args.png:
-                png_path = Path(args.png).expanduser()
-                render_png(
-                    output_html, png_path, max(800, args.width), max(700, args.height)
-                )
-                print(png_path)
-    finally:
-        shutil.rmtree(tmp_dir, ignore_errors=True)
-
+    ledger = collect_usage(
+        home,
+        args.timezone,
+        max(1, args.cursor_page_size),
+        machine_id=args.machine_id or None,
+        machines_dir=Path(args.machines_dir).expanduser(),
+        merge=not args.no_merge,
+        merge_only=bool(args.merge_only),
+        usage_json_path=(
+            Path(args.json_out).expanduser() if args.json_out else None
+        ),
+        force_reseed=bool(args.force_reseed),
+        oneapi_days=max(1, args.oneapi_days),
+        cursor_full_history=args.cursor_full_history,
+        oneapi_cache_path=(
+            Path(args.oneapi_cache_path).expanduser()
+            if args.oneapi_cache_path
+            else None
+        ),
+        skip_oneapi_live=bool(args.skip_oneapi_live),
+    )
+    if args.json_out:
+        json_path = Path(args.json_out).expanduser()
+        machine_fragments.write_json_atomic(json_path, ledger)
+        print(json_path)
+    if args.out:
+        output_html = Path(args.out).expanduser()
+        output_html.parent.mkdir(parents=True, exist_ok=True)
+        output_html.write_text(ledger_site.render_html(ledger), encoding="utf-8")
+        print(output_html)
+        if args.png:
+            png_path = Path(args.png).expanduser()
+            ledger_site.render_png(output_html, png_path, max(800, args.width), max(700, args.height))
+            print(png_path)
     return 0
 
 
