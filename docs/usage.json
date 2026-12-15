@@ -1,11 +1,11 @@
 {
   "schema_version": 4,
   "pricing_version": "2026-11-20.v1",
-  "captured_at": "2026-12-15T12:01:08+08:00",
-  "snapshot_id": "sha256:ad1003895f3c56000d064f20ca7778131be6c4b1fec3a154253f49c790f3889f",
-  "generated_at": "2026-12-15T12:01:08+08:00",
+  "captured_at": "2026-12-15T12:03:55+08:00",
+  "snapshot_id": "sha256:c4f946c6379c297118482b53d12cef2818ad739281de726d3f0917e86466b444",
+  "generated_at": "2026-12-15T12:03:55+08:00",
   "timezone": "Asia/Shanghai",
-  "cursor_mutable_from": "2026-07-18",
+  "cursor_mutable_from": "2026-12-14",
   "cursor_pricing_version": "cursor-charged-cents-v1",
   "cursor_reconciliation": {
     "regression_dates": [],
@@ -1540,25 +1540,25 @@
     },
     "claude": {
       "status": "fresh",
-      "attempted_at": "2026-12-15T12:01:05+08:00",
-      "last_success_at": "2026-12-15T12:01:05+08:00",
+      "attempted_at": "2026-12-15T12:03:46+08:00",
+      "last_success_at": "2026-12-15T12:03:46+08:00",
       "window_end": "2026-12-15",
       "lag_days": 0,
       "error": ""
     },
     "cursor": {
-      "status": "stale",
-      "attempted_at": "2026-12-15T12:01:05+08:00",
-      "last_success_at": "2026-12-14T10:40:04+08:00",
-      "window_end": "2026-12-14",
-      "lag_days": 1,
-      "error": "cursor_incomplete",
+      "status": "fresh",
+      "attempted_at": "2026-12-15T12:03:46+08:00",
+      "last_success_at": "2026-12-15T12:03:46+08:00",
+      "window_end": "2026-12-15",
+      "lag_days": 0,
+      "error": "",
       "last_event_day": "2026-12-02"
     },
     "oneapi": {
       "status": "fresh",
-      "attempted_at": "2026-12-15T12:01:05+08:00",
-      "last_success_at": "2026-12-15T12:01:05+08:00",
+      "attempted_at": "2026-12-15T12:03:46+08:00",
+      "last_success_at": "2026-12-15T12:03:46+08:00",
       "window_end": "2026-12-15",
       "lag_days": 0,
       "error": ""
@@ -75345,6 +75345,6 @@
   "notes": {
     "token_breakdown": "Cards and tooltips show input, cache, and output tokens per tool. Codex cache = cache read; Claude cache = create + read; Cursor cache = write + read. Claude Code is collected from the One API gateway's Claude model family. Codex totals are the local ~/.codex rollout jsonl summed across public/machines/*.json plus the One API gateway's Codex model family (gateway-routed Codex traffic). Codex runs started with `codex exec --ephemeral` persist no session file and therefore cannot be recorded. One API includes only non-GPT/Codex and non-Claude model families from the gateway, such as Grok and DeepSeek. OpenCode calls made with additional One API keys are logged under other accounts, so each Mac meters them from OpenCode's local database and the key-split ledger and adds them to the same model families. Historical local Comate context deltas are retained under One API only on dates without gateway coverage.",
     "cost": "Codex and Claude Code costs are estimates at official API list prices, from the checked-in price ledger 2026-11-20.v1 (OpenAI and Anthropic pricing pages): every model's persisted input, output, and cache tokens are priced at standard rates, short-context for GPT, with GPT-5.6 Sol at its regular rate rather than its temporary promotion. Cache pricing uses reported components. Models without a list price, and days stored without per-model tokens, keep their recorded cost. Cursor costs come from the authenticated Dashboard API. One API shows the gateway's actual charge for its other models: quota at 250,000 units/CNY and ~0.14 USD/CNY. External key usage is estimated from this account's own quota per token for the same model in the same window. Gateway charges total approximately ¥163,597 for 2026-07-13 to 2026-12-15: Claude ¥131,677, Codex ¥12,916, other models ¥19,005 (external keys are estimated, excluding unpriced usage). Codex daily totals are SUMMED across public/machines/*.json plus the One API gateway's Codex model family; Claude Code and One API are account-level; each publish refreshes the latest 31-day One API window and keeps older days; Cursor refreshes the open account window and keeps its history when the Dashboard API is unavailable or returns incomplete pages; One API keeps its prior series when authentication fails or the usage statistics are incomplete.",
-    "merge": "Merged machine fragments: mac-m1-local, mac-m3-local, mac-m4-local, mac-wpd. Each Mac atomically updates machines/<id>.json. The first run seeds history; later runs re-collect mutable_from through today, while older dates and higher prior snapshots remain protected. Cursor refresh failed; kept prior usage.json Cursor series."
+    "merge": "Merged machine fragments: mac-m1-local, mac-m3-local, mac-m4-local, mac-wpd. Each Mac atomically updates machines/<id>.json. The first run seeds history; later runs re-collect mutable_from through today, while older dates and higher prior snapshots remain protected."
   }
 }
