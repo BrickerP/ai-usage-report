@@ -777,6 +777,42 @@ class OneApiReconciliationTests(unittest.TestCase):
             },
         )
 
+    def test_stored_external_key_alias_joins_canonical_rate(self):
+        snapshot = self.account_snapshot([
+            row("gpt-6.1-sol", date="2026-07-29", prompt=100, quota=500),
+        ])
+        fragments = [
+            self.key2_fragment("mac-retired", [
+                {
+                    "date": "2026-07-29",
+                    "model": "gpt-6.1-sol-满血版",
+                    "requests": 2,
+                    "input": 100,
+                    "cache_read": 20,
+                },
+            ]),
+        ]
+
+        combined = usage_report.add_key2_usage(snapshot, fragments, timezone="Asia/Shanghai")
+
+        # Old fragments stored the OpenCode suffix. Resolve it at merge time to
+        # the gateway's canonical gpt-6.1-sol ID so the observed rate applies.
+        self.assertEqual(combined["key2"]["unpriced_models"], [])
+        self.assertEqual(combined["key2"]["total_tokens"], 120)
+        self.assertEqual(combined["key2"]["estimated_quota"], 600)
+        codex_day = combined["codex"]["daily_timeline"][0]
+        self.assertEqual(codex_day["tokens"], 220)
+        self.assertEqual(codex_day["quota"], 1100)
+        self.assertEqual(
+            [m["model"] for m in codex_day["model_breakdowns"]],
+            ["gpt-6.1-sol"],
+        )
+        self.assertEqual(codex_day["model_breakdowns"][0]["key2_tokens"], 120)
+        self.assertEqual(
+            codex_day["model_breakdowns"][0]["pricing_provenance"],
+            "oneapi-estimated",
+        )
+
     def test_external_keys_use_observed_model_names_for_grouping_and_rates(self):
         for gateway, local in (
             ("gemini-4-neon", "Gemini 4 Neon"),
@@ -1158,6 +1194,9 @@ class ListPriceTests(unittest.TestCase):
             ("claude-haiku-5.5", "claude-haiku-5-5"),
             ("claude-opus-4-8", "claude-opus-5"),
             ("gpt-6.1-sol", "gpt-6.1-sol"),
+            ("gpt-6.1-sol-满血版", "gpt-6.1-sol"),
+            ("gpt-reserve", "gpt-5.6-luna"),
+            ("gpt-6.3-astra", "gpt-6.3-astra"),
             ("gpt-6-astra", "gpt-6-astra"),
             ("gpt-5.6-sol", "gpt-5.6-sol"),
             ("codex-auto-review", "gpt-5.5"),
@@ -1167,6 +1206,26 @@ class ListPriceTests(unittest.TestCase):
                     usage_report.PINNED_PRICE_INDEX[name]["canonical_model"],
                     canonical,
                 )
+
+    def test_astra_63_and_luna_reserve_are_priced_but_spark_stays_unresolved(self):
+        def cost(name: str) -> float | None:
+            return usage_report.list_price_cost({
+                "model": name,
+                "tokens": 4_000_000,
+                "components_complete": True,
+                "input": 1_000_000,
+                "output": 1_000_000,
+                "cache_read": 1_000_000,
+                "cache_create": 1_000_000,
+            })
+
+        # gpt-6.3-astra: $8 input, $40 output, $0.40 cached input, $10 cache write per 1M.
+        self.assertAlmostEqual(cost("gpt-6.3-astra"), 8.0 + 40.0 + 0.4 + 10.0)
+        # gpt-reserve is Luna Reserve: bill its tokens at underlying GPT-5.6 Luna rates.
+        self.assertAlmostEqual(cost("gpt-reserve"), 0.2 + 1.2 + 0.02 + 0.25)
+        # OpenAI still lists Spark as a research preview without a stable public API rate.
+        self.assertIsNone(cost("gpt-5.3-codex-spark"))
+        self.assertEqual(usage_report.PINNED_MODEL_PRICES["unresolved_models"], ["gpt-5.3-codex-spark"])
 
     def test_codex_and_claude_days_are_priced_from_model_tokens(self):
         row = usage_report.empty_daily_row("2026-11-18")
