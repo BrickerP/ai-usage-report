@@ -9,14 +9,14 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "src" / "ledger"
 SCRIPTS = (
-    "theme", "start", "core", "scope", "pattern", "components",
+    "theme", "cover", "start", "core", "scope", "pattern", "components",
     "chart", "rank", "selector", "records", "events",
 )
 
 
 def render_html(ledger: dict | None = None) -> str:
     template = (SOURCE / "template.html").read_text(encoding="utf-8")
-    css = "\n".join((SOURCE / f"{name}.css").read_text(encoding="utf-8") for name in ("style", "v2"))
+    css = "\n".join((SOURCE / f"{name}.css").read_text(encoding="utf-8") for name in ("style", "v2", "cover"))
     js = "\n".join((SOURCE / f"{name}.js").read_text(encoding="utf-8") for name in SCRIPTS)
     payload = ""
     if ledger is not None:

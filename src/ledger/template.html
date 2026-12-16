@@ -10,7 +10,76 @@
 </head>
 <body>
 <div id="paper"></div>
-<div id="notice" role="status">Reading the ledger…</div>
+  <div class="ledger-cover" id="ledger-cover" data-state="loading" aria-busy="true">
+
+    <header class="ledger-cover__masthead">
+      <p class="ledger-cover__brand">
+        <svg class="ledger-cover__brand-star" viewBox="0 0 200 200" aria-hidden="true" focusable="false">
+          <g fill="currentColor">
+            <rect x="89" y="4" width="22" height="192" rx="11" />
+            <rect x="89" y="4" width="22" height="192" rx="11" transform="rotate(60 100 100)" />
+            <rect x="89" y="4" width="22" height="192" rx="11" transform="rotate(120 100 100)" />
+          </g>
+        </svg>
+        <span class="ledger-cover__wordmark">The Compute Ledger</span>
+      </p>
+      <p class="ledger-cover__edition">Personal AI usage report</p>
+    </header>
+
+    <div class="ledger-cover__stage">
+      <div class="ledger-cover__panel ledger-cover__panel--loading" data-lc-loading>
+        <p class="ledger-cover__eyebrow">Your report is taking shape</p>
+        <h1 class="ledger-cover__title" id="ledger-cover-title">
+          <span class="ledger-cover__line"><span class="ledger-cover__line-ink">Reading</span></span>
+          <span class="ledger-cover__line"><em class="ledger-cover__line-ink">between</em></span>
+          <span class="ledger-cover__line"><span class="ledger-cover__line-ink">the lines.</span></span>
+        </h1>
+      </div>
+
+      <div class="ledger-cover__panel ledger-cover__panel--error" data-lc-error hidden>
+        <p class="ledger-cover__eyebrow">Something interrupted the read</p>
+        <h1 class="ledger-cover__title" id="ledger-cover-error-title">
+          <span class="ledger-cover__line"><span class="ledger-cover__line-ink">We lost</span></span>
+          <span class="ledger-cover__line"><em class="ledger-cover__line-ink">the thread.</em></span>
+        </h1>
+        <p class="ledger-cover__error-copy">The report couldn’t load. Try again to reopen your ledger.</p>
+      </div>
+
+      <svg class="ledger-cover__star" viewBox="0 0 200 200" aria-hidden="true" focusable="false">
+        <g fill="currentColor">
+          <rect x="89" y="4" width="22" height="192" rx="11" />
+          <rect x="89" y="4" width="22" height="192" rx="11" transform="rotate(60 100 100)" />
+          <rect x="89" y="4" width="22" height="192" rx="11" transform="rotate(120 100 100)" />
+        </g>
+      </svg>
+    </div>
+
+    <footer class="ledger-cover__footer" data-lc-loading>
+      <p class="ledger-cover__status">
+        <span class="ledger-cover__status-dot" aria-hidden="true"></span>
+        <span>Reading your usage records</span>
+      </p>
+      <p class="ledger-cover__promise">A clearer picture is on its way.</p>
+    </footer>
+
+    <div class="ledger-cover__band">
+      <div class="ledger-cover__ticker" data-lc-loading aria-hidden="true">
+        <div class="ledger-cover__track">tokens — models — usage — ledger —&nbsp;</div>
+        <div class="ledger-cover__track">tokens — models — usage — ledger —&nbsp;</div>
+      </div>
+
+      <button class="ledger-cover__retry" type="button" data-lc-retry data-lc-error hidden>
+        <span>Try again</span>
+        <span class="ledger-cover__retry-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" focusable="false">
+            <path d="M4 12h15M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </span>
+      </button>
+    </div>
+
+    <p class="ledger-cover__sr" role="status" aria-live="polite" aria-atomic="true" data-lc-announcer>Loading your usage report.</p>
+  </div>
 <main hidden>
 <header>
   <div class="brand"><svg id="seal" width="45" height="45" viewBox="-25 -25 50 50" aria-hidden="true"></svg><h1>The Compute Ledger</h1></div>
