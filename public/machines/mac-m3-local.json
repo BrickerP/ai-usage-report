@@ -3,9 +3,9 @@
   "pricing_version": "2026-11-20.v1",
   "machine_id": "mac-m3-local",
   "hostname": "wpdeMacBook-Pro.local",
-  "collected_at": "2026-12-16T07:33:09+08:00",
-  "captured_at": "2026-12-16T07:33:09+08:00",
-  "snapshot_id": "mac-m3-local@2026-12-16T07:33:09+08:00",
+  "collected_at": "2026-12-16T16:35:06+08:00",
+  "captured_at": "2026-12-16T16:35:06+08:00",
+  "snapshot_id": "mac-m3-local@2026-12-16T16:35:06+08:00",
   "seeded_at": "2026-10-16T00:09:24+08:00",
   "seeded": true,
   "append_mode": true,
@@ -14,10 +14,10 @@
   "last_append_stats": {
     "frozen_kept": 9,
     "appended": 0,
-    "refreshed": 9,
+    "refreshed": 7,
     "today_updated": 0,
     "skipped": 0,
-    "regression_kept": 35,
+    "regression_kept": 36,
     "regression_dates": [
       "2026-10-25",
       "2026-10-26",
@@ -53,15 +53,15 @@
       "2026-12-04",
       "2026-12-05",
       "2026-12-07",
-      "2026-12-08"
+      "2026-12-08",
+      "2026-12-09"
     ],
     "regression_reasons": {
       "2026-11-23:codex": "token_regression",
       "2026-11-24:codex": "token_regression",
-      "2026-11-25:codex": "token_regression",
-      "2026-11-27:codex": "token_regression",
       "2026-12-07:codex": "token_regression",
-      "2026-12-08:codex": "token_regression"
+      "2026-12-08:codex": "token_regression",
+      "2026-12-09:codex": "token_regression"
     },
     "pricing_changes": [],
     "pricing_regression_dates": []
@@ -2072,10 +2072,10 @@
           "pricing_version": "2026-11-20.v1"
         }
       ],
-      "codex_snapshot_complete": true,
+      "codex_snapshot_complete": false,
       "codex_pricing_version": "2026-11-20.v1",
-      "codex_pricing_complete": true,
-      "codex_pricing_provenance": "pinned-ledger"
+      "codex_pricing_complete": false,
+      "codex_pricing_provenance": "legacy-preserved"
     },
     {
       "date": "2026-12-14",
@@ -2164,18 +2164,19 @@
   ],
   "oneapi_key2": {
     "version": 1,
-    "collected_at": "2026-12-16T07:33:11+08:00",
+    "collected_at": "2026-12-16T16:35:17+08:00",
     "recomputed_from": "2026-11-07",
     "stats": {
-      "calls": 9364,
-      "key1_calls": 273,
-      "key2_calls": 8570,
+      "calls": 10559,
+      "key1_calls": 315,
+      "key2_calls": 9697,
       "unattributed_calls": 521,
       "unattributed_after_ledger": 7,
-      "fork_copies": 1654,
-      "ledger_lines": 8673,
+      "fork_copies": 1796,
+      "ledger_lines": 9901,
       "backfill_lines": 436,
       "ledger_since": "2026-11-20T14:47:42+08:00",
+      "key3_calls": 26,
       "kept_higher_dates": [
         "2026-11-24",
         "2026-12-11"
@@ -3137,20 +3138,20 @@
       },
       {
         "date": "2026-12-15",
-        "requests": 2683,
-        "tokens": 291622183,
+        "requests": 2684,
+        "tokens": 291677640,
         "models": [
           {
             "model": "deepseek-v4.1-flash-1017",
             "raw_models": [
               "DeepSeek-V4.1-Flash"
             ],
-            "requests": 2679,
-            "input": 9582346,
-            "output": 1454162,
-            "cache_read": 280384000,
+            "requests": 2680,
+            "input": 9582968,
+            "output": 1454725,
+            "cache_read": 280438272,
             "cache_write": 0,
-            "tokens": 291420508
+            "tokens": 291475965
           },
           {
             "model": "MiniMax-M4",
@@ -3168,20 +3169,68 @@
       },
       {
         "date": "2026-12-16",
-        "requests": 11,
-        "tokens": 1652569,
+        "requests": 1163,
+        "tokens": 132404458,
         "models": [
           {
             "model": "deepseek-v4.1-flash-1017",
             "raw_models": [
               "DeepSeek-V4.1-Flash"
             ],
-            "requests": 11,
-            "input": 24914,
-            "output": 5639,
-            "cache_read": 1622016,
+            "requests": 914,
+            "input": 2783383,
+            "output": 463687,
+            "cache_read": 87426176,
             "cache_write": 0,
-            "tokens": 1652569
+            "tokens": 90673246
+          },
+          {
+            "model": "MiniMax-M4",
+            "raw_models": [
+              "MiniMax-M4"
+            ],
+            "requests": 214,
+            "input": 686677,
+            "output": 219350,
+            "cache_read": 38190804,
+            "cache_write": 0,
+            "tokens": 39096831
+          },
+          {
+            "model": "DeepSeek-V4.1-Flash-1214",
+            "raw_models": [
+              "DeepSeek-V4.1-Flash-1214"
+            ],
+            "requests": 33,
+            "input": 115316,
+            "output": 13299,
+            "cache_read": 2459904,
+            "cache_write": 0,
+            "tokens": 2588519
+          },
+          {
+            "model": "gpt-6.3-astra",
+            "raw_models": [
+              "gpt-6.3-astra"
+            ],
+            "requests": 1,
+            "input": 23085,
+            "output": 6,
+            "cache_read": 0,
+            "cache_write": 0,
+            "tokens": 23091
+          },
+          {
+            "model": "gpt-6.2-sol",
+            "raw_models": [
+              "gpt-6.2-sol"
+            ],
+            "requests": 1,
+            "input": 22765,
+            "output": 6,
+            "cache_read": 0,
+            "cache_write": 0,
+            "tokens": 22771
           }
         ]
       }
