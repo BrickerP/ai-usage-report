@@ -1208,10 +1208,19 @@ def fetch_cursor_usage(
                 "pageSize": page_size,
             },
         )
-        if not response or response.get("_status"):
-            if response and response.get("_status"):
-                cursor_errors.append(f"GetFilteredUsageEvents failed: {response.get('_error') or response.get('_status')}")
+        if response.get("_status"):
+            cursor_errors.append(f"GetFilteredUsageEvents failed: {response.get('_error') or response.get('_status')}")
             filtered_complete = False
+            break
+        if not response:
+            # Cursor returns an empty JSON object, not a zero count, when the
+            # requested window has no events. Accept that sentinel only before
+            # any page has been read; a blank later page must still account
+            # for the count declared by the first page.
+            if expected_event_count is None and processed_events == 0:
+                expected_event_count = 0
+            else:
+                filtered_complete = False
             break
         raw_event_count = response.get("totalUsageEventsCount")
         page_event_count: int | None = None
