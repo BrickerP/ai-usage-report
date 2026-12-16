@@ -3,9 +3,9 @@
   "pricing_version": "2026-11-20.v1",
   "machine_id": "mac-m4-local",
   "hostname": "yupengdeMacBook-Pro.local",
-  "collected_at": "2026-12-16T20:12:46+08:00",
-  "captured_at": "2026-12-16T20:12:46+08:00",
-  "snapshot_id": "mac-m4-local@2026-12-16T20:12:46+08:00",
+  "collected_at": "2026-12-16T20:28:22+08:00",
+  "captured_at": "2026-12-16T20:28:22+08:00",
+  "snapshot_id": "mac-m4-local@2026-12-16T20:28:22+08:00",
   "seeded_at": "2026-08-23T00:12:13+08:00",
   "seeded": true,
   "append_mode": true,
@@ -44,16 +44,7 @@
       "2026-11-18"
     ],
     "regression_reasons": {},
-    "pricing_changes": [
-      {
-        "date": "2026-12-16",
-        "tool": "codex",
-        "from": 30.243972,
-        "to": 34.554314000000005,
-        "pricing_version": "2026-11-20.v1",
-        "pricing_complete": false
-      }
-    ],
+    "pricing_changes": [],
     "pricing_regression_dates": []
   },
   "timezone": "Asia/Shanghai",
@@ -4082,19 +4073,19 @@
   ],
   "oneapi_key2": {
     "version": 1,
-    "collected_at": "2026-12-16T20:12:55+08:00",
+    "collected_at": "2026-12-16T20:28:31+08:00",
     "recomputed_from": "2026-11-07",
     "stats": {
-      "calls": 50528,
-      "key1_calls": 9463,
-      "key2_calls": 21956,
+      "calls": 50581,
+      "key1_calls": 9483,
+      "key2_calls": 21973,
       "unattributed_calls": 13724,
       "unattributed_after_ledger": 43,
       "fork_copies": 23074,
-      "ledger_lines": 30403,
+      "ledger_lines": 30464,
       "backfill_lines": 7262,
       "ledger_since": "2026-11-20T14:40:38+08:00",
-      "key3_calls": 5385,
+      "key3_calls": 5401,
       "kept_higher_dates": [
         "2026-11-20",
         "2026-11-24",
@@ -5094,20 +5085,20 @@
       },
       {
         "date": "2026-12-16",
-        "requests": 1078,
-        "tokens": 250103249,
+        "requests": 1111,
+        "tokens": 260121083,
         "models": [
           {
             "model": "DeepSeek-V4.1-Flash-1214",
             "raw_models": [
               "DeepSeek-V4.1-Flash-1214"
             ],
-            "requests": 681,
-            "input": 2065526,
-            "output": 585312,
-            "cache_read": 158457856,
+            "requests": 710,
+            "input": 2090230,
+            "output": 616159,
+            "cache_read": 167565824,
             "cache_write": 0,
-            "tokens": 161108694
+            "tokens": 170272213
           },
           {
             "model": "gpt-6.3-astra",
@@ -5146,6 +5137,18 @@
             "tokens": 1592789
           },
           {
+            "model": "gpt-6.2-astra",
+            "raw_models": [
+              "gpt-6.2-astra"
+            ],
+            "requests": 13,
+            "input": 230520,
+            "output": 13789,
+            "cache_read": 1338180,
+            "cache_write": 0,
+            "tokens": 1582489
+          },
+          {
             "model": "MiniMax-M4",
             "raw_models": [
               "MiniMax-M4"
@@ -5156,18 +5159,6 @@
             "cache_read": 757052,
             "cache_write": 0,
             "tokens": 871498
-          },
-          {
-            "model": "gpt-6.2-astra",
-            "raw_models": [
-              "gpt-6.2-astra"
-            ],
-            "requests": 9,
-            "input": 187649,
-            "output": 5117,
-            "cache_read": 535408,
-            "cache_write": 0,
-            "tokens": 728174
           }
         ]
       }
