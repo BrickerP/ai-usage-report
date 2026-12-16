@@ -1,0 +1,777 @@
+/* ==========================================================================
+   Cover Story — loading and error cover for The Compute Ledger
+   Every production rule is scoped under .ledger-cover. No external assets.
+   ========================================================================== */
+
+.ledger-cover {
+  --lc-serif: Georgia, "Times New Roman", Times, serif;
+  --lc-sans: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --lc-bg: #f3eddf;
+  --lc-glow: #fcf8ee;
+  --lc-ink: #17221c;
+  --lc-muted: #566157;
+  --lc-accent: #ad3520;
+  --lc-band-bg: #ad3520;
+  --lc-band-ink: #fff5e4;
+  --lc-error-band-bg: #17221c;
+  --lc-error-band-ink: #fff5e4;
+  --lc-gutter: clamp(20px, 4.4vw, 68px);
+  --lc-top: clamp(20px, 3.6vh, 38px);
+  --lc-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --lc-exit: 900ms;
+
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  overflow-x: hidden;
+  overflow-y: auto;
+  isolation: isolate;
+  color: var(--lc-ink);
+  background: transparent;
+  font-family: var(--lc-sans);
+  font-size: 16px;
+  line-height: 1.4;
+  text-align: left;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* The paper is its own layer so it can dissolve independently of the type. */
+.ledger-cover::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  content: "";
+  background:
+    radial-gradient(ellipse 80% 76% at 82% 16%, var(--lc-glow) 0%, transparent 68%),
+    var(--lc-bg);
+}
+
+:root[data-theme="dark"] .ledger-cover {
+  --lc-bg: #101813;
+  --lc-glow: #18251f;
+  --lc-ink: #f5eddc;
+  --lc-muted: #adb6a9;
+  --lc-accent: #ff9a7d;
+  --lc-band-bg: #ff9a7d;
+  --lc-band-ink: #131a15;
+  --lc-error-band-bg: #f5eddc;
+  --lc-error-band-ink: #131a15;
+}
+
+.ledger-cover[hidden] {
+  display: none !important;
+}
+
+.ledger-cover *,
+.ledger-cover *::before,
+.ledger-cover *::after {
+  box-sizing: border-box;
+}
+
+.ledger-cover [hidden] {
+  display: none !important;
+}
+
+.ledger-cover h1,
+.ledger-cover p {
+  margin: 0;
+}
+
+/* --------------------------------------------------------------------------
+   Masthead
+   -------------------------------------------------------------------------- */
+
+.ledger-cover .ledger-cover__masthead {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: var(--lc-top) var(--lc-gutter) 0;
+  animation: lc-fade 0.55s ease-out both;
+}
+
+.ledger-cover .ledger-cover__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  color: var(--lc-ink);
+  line-height: 1;
+}
+
+.ledger-cover .ledger-cover__brand-star {
+  display: block;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--lc-accent);
+}
+
+.ledger-cover .ledger-cover__wordmark {
+  font-family: var(--lc-serif);
+  font-size: clamp(1.05rem, 1.5vw, 1.3rem);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.018em;
+  white-space: nowrap;
+}
+
+.ledger-cover .ledger-cover__edition {
+  color: var(--lc-muted);
+  font-family: var(--lc-sans);
+  font-size: clamp(0.625rem, 0.8vw, 0.6875rem);
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: 0.16em;
+  text-align: right;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* --------------------------------------------------------------------------
+   Stage and typography
+   -------------------------------------------------------------------------- */
+
+.ledger-cover .ledger-cover__stage {
+  flex: 1 0 auto;
+  display: flex;
+  align-items: center;
+  gap: clamp(24px, 5vw, 88px);
+  padding: clamp(28px, 5vh, 56px) var(--lc-gutter) clamp(24px, 4vh, 44px);
+}
+
+.ledger-cover .ledger-cover__panel {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ledger-cover .ledger-cover__eyebrow {
+  display: flex;
+  align-items: center;
+  gap: clamp(9px, 0.9vw, 13px);
+  margin-bottom: clamp(18px, 3.2vh, 32px);
+  color: var(--lc-ink);
+  font-family: var(--lc-sans);
+  font-size: clamp(0.625rem, 0.86vw, 0.75rem);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.19em;
+  text-transform: uppercase;
+  animation: lc-fade-up 0.65s var(--lc-ease) both;
+}
+
+.ledger-cover .ledger-cover__eyebrow::before {
+  display: block;
+  flex: none;
+  width: clamp(22px, 2.2vw, 34px);
+  height: 2px;
+  background: var(--lc-accent);
+  content: "";
+}
+
+.ledger-cover .ledger-cover__title {
+  color: var(--lc-ink);
+  font-family: var(--lc-serif);
+  font-size: clamp(4rem, 11.6vw, 11.25rem);
+  font-size: clamp(4rem, min(11.6vw, 18vh), 11.25rem);
+  font-style: normal;
+  font-weight: 400;
+  line-height: 0.89;
+  letter-spacing: -0.055em;
+}
+
+.ledger-cover .ledger-cover__title em {
+  color: var(--lc-accent);
+  font-style: italic;
+  font-weight: 400;
+}
+
+.ledger-cover .ledger-cover__line {
+  display: block;
+  overflow: hidden;
+  padding-bottom: 0.1em;
+  margin-bottom: -0.1em;
+}
+
+.ledger-cover .ledger-cover__line-ink {
+  display: block;
+}
+
+.ledger-cover .ledger-cover__panel--loading .ledger-cover__line-ink {
+  animation: lc-line-in 0.92s var(--lc-ease) both;
+}
+
+.ledger-cover .ledger-cover__panel--loading .ledger-cover__line:nth-child(1) .ledger-cover__line-ink {
+  animation-delay: 0.08s;
+}
+
+.ledger-cover .ledger-cover__panel--loading .ledger-cover__line:nth-child(2) .ledger-cover__line-ink {
+  animation-delay: 0.19s;
+}
+
+.ledger-cover .ledger-cover__panel--loading .ledger-cover__line:nth-child(3) .ledger-cover__line-ink {
+  animation-delay: 0.3s;
+}
+
+.ledger-cover .ledger-cover__panel--error {
+  animation: lc-fade-up 0.52s var(--lc-ease) both;
+}
+
+.ledger-cover .ledger-cover__panel--error .ledger-cover__eyebrow {
+  animation: none;
+}
+
+.ledger-cover .ledger-cover__error-copy {
+  max-width: 32rem;
+  margin-top: clamp(24px, 3.8vh, 38px);
+  color: var(--lc-muted);
+  font-family: var(--lc-sans);
+  font-size: clamp(1rem, 1.25vw, 1.125rem);
+  font-weight: 400;
+  line-height: 1.65;
+  letter-spacing: 0;
+  text-wrap: pretty;
+}
+
+/* The six-armed mark is a footnote asterisk, not a progress indicator. */
+.ledger-cover .ledger-cover__star {
+  display: block;
+  flex: none;
+  width: clamp(120px, 20vw, 312px);
+  height: auto;
+  color: var(--lc-accent);
+  animation: lc-turn 34s linear infinite;
+}
+
+.ledger-cover[data-state="error"] .ledger-cover__star {
+  animation: none;
+}
+
+/* --------------------------------------------------------------------------
+   Status line
+   -------------------------------------------------------------------------- */
+
+.ledger-cover .ledger-cover__footer {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+  padding: 0 var(--lc-gutter) clamp(18px, 3.2vh, 32px);
+  animation: lc-fade-up 0.7s var(--lc-ease) 0.5s both;
+}
+
+.ledger-cover .ledger-cover__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--lc-ink);
+  font-family: var(--lc-sans);
+  font-size: clamp(0.625rem, 0.82vw, 0.6875rem);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.17em;
+  text-transform: uppercase;
+}
+
+.ledger-cover .ledger-cover__status-dot {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--lc-accent);
+}
+
+.ledger-cover .ledger-cover__status-dot::after {
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--lc-accent);
+  border-radius: inherit;
+  content: "";
+  animation: lc-pulse 1.8s ease-out infinite;
+}
+
+.ledger-cover .ledger-cover__promise {
+  margin-left: auto;
+  color: var(--lc-muted);
+  font-family: var(--lc-serif);
+  font-size: clamp(1rem, 1.25vw, 1.15rem);
+  font-style: italic;
+  font-weight: 400;
+  line-height: 1.35;
+  letter-spacing: -0.015em;
+}
+
+/* --------------------------------------------------------------------------
+   Ribbon and recovery action
+   -------------------------------------------------------------------------- */
+
+.ledger-cover .ledger-cover__band {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  color: var(--lc-band-ink);
+  background-color: var(--lc-band-bg);
+  transition:
+    background-color 0.28s ease,
+    color 0.28s ease;
+}
+
+.ledger-cover[data-state="error"] .ledger-cover__band {
+  color: var(--lc-error-band-ink);
+  background-color: var(--lc-error-band-bg);
+}
+
+.ledger-cover .ledger-cover__ticker {
+  display: flex;
+  width: max-content;
+  padding-block: clamp(18px, 2.6vh, 28px);
+  color: inherit;
+  font-family: var(--lc-serif);
+  font-size: clamp(3.25rem, 7.6vw, 7.75rem);
+  font-style: italic;
+  font-weight: 400;
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+  white-space: nowrap;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.ledger-cover .ledger-cover__track {
+  flex: none;
+  white-space: nowrap;
+  animation: lc-marquee 26s linear infinite;
+}
+
+.ledger-cover .ledger-cover__retry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  width: 100%;
+  min-height: 64px;
+  margin: 0;
+  padding: clamp(20px, 2.6vh, 28px) var(--lc-gutter);
+  border: 0;
+  border-radius: 0;
+  outline-offset: -9px;
+  color: var(--lc-error-band-ink);
+  background: transparent;
+  font-family: var(--lc-serif);
+  font-size: clamp(3.25rem, 7.6vw, 7.75rem);
+  font-style: italic;
+  font-weight: 400;
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+  text-align: left;
+  text-transform: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  appearance: none;
+  -webkit-appearance: none;
+  -webkit-tap-highlight-color: transparent;
+  animation: lc-fade 0.36s ease-out both;
+  transition: none;
+}
+
+.ledger-cover .ledger-cover__retry:hover {
+  color: var(--lc-error-band-ink);
+}
+
+.ledger-cover .ledger-cover__retry:focus-visible {
+  outline: 3px solid var(--lc-error-band-ink);
+}
+
+.ledger-cover .ledger-cover__retry-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: clamp(48px, 6.2vw, 88px);
+  height: clamp(48px, 6.2vw, 88px);
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  transition:
+    color 0.22s ease,
+    background-color 0.22s ease,
+    transform 0.3s var(--lc-ease);
+}
+
+.ledger-cover .ledger-cover__retry-icon svg {
+  display: block;
+  width: 42%;
+  height: 42%;
+}
+
+.ledger-cover .ledger-cover__retry:hover .ledger-cover__retry-icon,
+.ledger-cover .ledger-cover__retry:focus-visible .ledger-cover__retry-icon {
+  color: var(--lc-error-band-bg);
+  background-color: var(--lc-error-band-ink);
+  transform: translateX(5px);
+}
+
+/* --------------------------------------------------------------------------
+   Handoff
+   -------------------------------------------------------------------------- */
+
+.ledger-cover[data-state="leaving"] {
+  pointer-events: none;
+  animation: lc-cover-exit var(--lc-exit) cubic-bezier(0.3, 0.12, 0.2, 1) both;
+}
+
+.ledger-cover[data-state="leaving"]::before {
+  animation: lc-paper-exit 0.7s cubic-bezier(0.4, 0, 0.6, 1) 0.14s both;
+}
+
+/* The masthead, type, asterisk, status line and ribbon each leave in their
+   own direction while the paper veil dissolves underneath them. */
+.ledger-cover[data-state="leaving"] .ledger-cover__masthead {
+  animation: lc-masthead-exit 0.38s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+.ledger-cover[data-state="leaving"] .ledger-cover__eyebrow {
+  animation: lc-eyebrow-exit 0.28s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+.ledger-cover[data-state="leaving"] .ledger-cover__line {
+  /* Let whole words lift away rather than slicing them against the entrance mask. */
+  overflow: visible;
+}
+
+.ledger-cover[data-state="leaving"] .ledger-cover__panel--loading .ledger-cover__line-ink {
+  animation: lc-line-out 0.34s cubic-bezier(0.55, 0, 0.2, 1) both;
+}
+
+.ledger-cover[data-state="leaving"] .ledger-cover__panel--loading .ledger-cover__line:nth-child(1) .ledger-cover__line-ink {
+  animation-delay: 0s;
+}
+
+.ledger-cover[data-state="leaving"] .ledger-cover__panel--loading .ledger-cover__line:nth-child(2) .ledger-cover__line-ink {
+  animation-delay: 0.04s;
+}
+
+.ledger-cover[data-state="leaving"] .ledger-cover__panel--loading .ledger-cover__line:nth-child(3) .ledger-cover__line-ink {
+  animation-delay: 0.08s;
+}
+
+.ledger-cover[data-state="leaving"] .ledger-cover__star {
+  animation:
+    lc-turn 34s linear infinite,
+    lc-star-exit 0.82s cubic-bezier(0.32, 0.72, 0.2, 1) 0.04s both;
+}
+
+.ledger-cover[data-state="leaving"] .ledger-cover__footer {
+  animation: lc-footer-exit 0.36s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+.ledger-cover[data-state="leaving"] .ledger-cover__ticker {
+  animation: lc-ticker-exit 0.24s linear 0.08s both;
+}
+
+.ledger-cover[data-state="leaving"] .ledger-cover__band {
+  animation: lc-band-exit 0.72s cubic-bezier(0.55, 0.055, 0.24, 1) 0.04s both;
+}
+
+/* Screen-reader-only live region. */
+.ledger-cover .ledger-cover__sr {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  border: 0;
+  white-space: nowrap;
+}
+
+/* --------------------------------------------------------------------------
+   Motion
+   -------------------------------------------------------------------------- */
+
+@keyframes lc-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes lc-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes lc-line-in {
+  from {
+    opacity: 0;
+    transform: translateY(112%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes lc-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes lc-marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes lc-pulse {
+  0% {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.9);
+  }
+}
+
+@keyframes lc-cover-exit {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-14px);
+  }
+}
+
+@keyframes lc-paper-exit {
+  0%,
+  18% {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.035);
+    filter: blur(3px);
+  }
+}
+
+@keyframes lc-masthead-exit {
+  0% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-16px);
+  }
+}
+
+@keyframes lc-eyebrow-exit {
+  0% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes lc-line-out {
+  0% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-92%);
+  }
+}
+
+@keyframes lc-star-exit {
+  0% {
+    opacity: 1;
+    scale: 1;
+  }
+  38% {
+    opacity: 1;
+    scale: 1.045;
+  }
+  100% {
+    opacity: 0;
+    scale: 1.26;
+  }
+}
+
+@keyframes lc-footer-exit {
+  0% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@keyframes lc-ticker-exit {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes lc-band-exit {
+  0% {
+    transform: translateY(0);
+  }
+  100% {
+    transform: translateY(105%);
+  }
+}
+
+
+
+/* --------------------------------------------------------------------------
+   Responsive adjustments
+   -------------------------------------------------------------------------- */
+
+@media (max-width: 600px) {
+  .ledger-cover .ledger-cover__star {
+    display: none;
+  }
+
+  .ledger-cover .ledger-cover__track {
+    animation-duration: 18s;
+  }
+}
+
+@media (max-width: 560px) {
+  .ledger-cover .ledger-cover__edition {
+    display: none;
+  }
+}
+
+@media (max-height: 560px) and (orientation: landscape) {
+  .ledger-cover .ledger-cover__stage {
+    padding-top: 16px;
+    padding-bottom: 10px;
+  }
+
+  .ledger-cover .ledger-cover__title {
+    font-size: clamp(3.25rem, min(11.6vw, 15vh), 11.25rem);
+  }
+
+  .ledger-cover .ledger-cover__eyebrow {
+    margin-bottom: 14px;
+  }
+
+  .ledger-cover .ledger-cover__footer {
+    padding-bottom: 14px;
+  }
+
+  .ledger-cover .ledger-cover__ticker,
+  .ledger-cover .ledger-cover__retry {
+    padding-top: 12px;
+    padding-bottom: 12px;
+    font-size: clamp(2.75rem, 7.6vw, 4.5rem);
+  }
+
+  .ledger-cover .ledger-cover__error-copy {
+    margin-top: 16px;
+  }
+
+  .ledger-cover .ledger-cover__star {
+    width: clamp(84px, 16vw, 180px);
+  }
+}
+
+@media (max-height: 360px) and (orientation: landscape) {
+  .ledger-cover .ledger-cover__stage {
+    padding-top: 10px;
+    padding-bottom: 8px;
+  }
+
+  .ledger-cover .ledger-cover__title {
+    font-size: clamp(2.75rem, min(11.6vw, 15vh), 11.25rem);
+  }
+
+  .ledger-cover .ledger-cover__footer {
+    padding-bottom: 10px;
+  }
+
+  .ledger-cover .ledger-cover__ticker,
+  .ledger-cover .ledger-cover__retry {
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+
+  .ledger-cover .ledger-cover__error-copy {
+    margin-top: 10px;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Accessibility preferences
+   -------------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .ledger-cover,
+  .ledger-cover *,
+  .ledger-cover *::before,
+  .ledger-cover *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+
+  .ledger-cover .ledger-cover__status-dot::after {
+    display: none;
+  }
+
+  .ledger-cover[data-state="leaving"] {
+    opacity: 0;
+  }
+}
+
+@media (forced-colors: active) {
+  .ledger-cover {
+    border: 1px solid CanvasText;
+  }
+
+  .ledger-cover .ledger-cover__band {
+    border-top: 2px solid CanvasText;
+  }
+
+  .ledger-cover .ledger-cover__retry:focus-visible {
+    outline: 3px solid Highlight;
+  }
+}

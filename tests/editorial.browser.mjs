@@ -131,6 +131,109 @@ test('the production ledger matches the published daily amounts across presets',
   await noOverflow(page)
 })
 
+test('the cover story animates while data is pending and hands off to the report', async page => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  let unblock
+  const gate = new Promise(resolve => { unblock = resolve })
+  await page.route('**/usage.json', async route => {
+    await gate
+    await route.fulfill({ json: fixture })
+  })
+  await page.goto(origin + '/', { waitUntil: 'domcontentloaded' })
+  const cover = page.locator('#ledger-cover')
+  await cover.waitFor()
+  assert.equal(await cover.getAttribute('data-state'), 'loading')
+  assert.equal(await cover.getAttribute('aria-busy'), 'true')
+  assert.equal(await page.locator('main').isVisible(), false)
+  const title = cover.locator('.ledger-cover__panel--loading .ledger-cover__title')
+  assert.equal((await title.innerText()).replace(/\s+/g, ' ').trim(), 'Reading between the lines.')
+  assert.match(await title.evaluate(el => getComputedStyle(el).fontFamily), /^Georgia,/)
+  assert.equal(await title.evaluate(el => getComputedStyle(el.querySelector('em')).fontStyle), 'italic')
+  const readMotion = () => page.evaluate(() => {
+    const root = document.getElementById('ledger-cover')
+    const style = selector => getComputedStyle(root.querySelector(selector))
+    return {
+      lineAnimation: style('.ledger-cover__panel--loading .ledger-cover__line-ink').animationName,
+      star: style('.ledger-cover__star').transform,
+      track: style('.ledger-cover__track').transform,
+      tickerAnimation: style('.ledger-cover__track').animationName,
+    }
+  })
+  const first = await readMotion()
+  assert.equal(first.lineAnimation, 'lc-line-in')
+  assert.equal(first.tickerAnimation, 'lc-marquee')
+  await page.waitForTimeout(320)
+  const second = await readMotion()
+  assert.notEqual(second.star, first.star, 'footnote star should turn while data is pending')
+  assert.notEqual(second.track, first.track, 'editorial ribbon should travel while data is pending')
+  unblock()
+  await page.locator('#metrics .value').first().waitFor()
+  // The report is already live underneath while every cover layer is still exiting.
+  const exit = await page.evaluate(() => {
+    const root = document.getElementById('ledger-cover')
+    const style = (selector, pseudo) => getComputedStyle(root.querySelector(selector), pseudo)
+    return {
+      state: root.dataset.state,
+      hidden: root.hidden,
+      mainHidden: document.querySelector('main').hidden,
+      rootAnimation: getComputedStyle(root).animationName,
+      rootDuration: getComputedStyle(root).animationDuration,
+      paperAnimation: getComputedStyle(root, '::before').animationName,
+      mastheadAnimation: style('.ledger-cover__masthead').animationName,
+      eyebrowAnimation: style('.ledger-cover__eyebrow').animationName,
+      lineAnimation: style('.ledger-cover__panel--loading .ledger-cover__line-ink').animationName,
+      starAnimations: style('.ledger-cover__star').animationName,
+      footerAnimation: style('.ledger-cover__footer').animationName,
+      ribbonAnimation: style('.ledger-cover__band').animationName,
+      tickerExitAnimation: style('.ledger-cover__ticker').animationName,
+    }
+  })
+  assert.equal(exit.state, 'leaving')
+  assert.equal(exit.hidden, false)
+  assert.equal(exit.mainHidden, false, 'report should be revealed before the cover leaves')
+  assert.equal(exit.rootAnimation, 'lc-cover-exit')
+  assert.equal(exit.rootDuration, '0.9s')
+  assert.equal(exit.paperAnimation, 'lc-paper-exit')
+  assert.equal(exit.mastheadAnimation, 'lc-masthead-exit')
+  assert.equal(exit.eyebrowAnimation, 'lc-eyebrow-exit')
+  assert.equal(exit.lineAnimation, 'lc-line-out')
+  assert.match(exit.starAnimations, /lc-turn/)
+  assert.match(exit.starAnimations, /lc-star-exit/)
+  assert.equal(exit.footerAnimation, 'lc-footer-exit')
+  assert.equal(exit.ribbonAnimation, 'lc-band-exit')
+  assert.equal(exit.tickerExitAnimation, 'lc-ticker-exit')
+  await page.waitForFunction(() => document.getElementById('ledger-cover').hidden)
+  assert.equal(await cover.getAttribute('data-state'), 'hidden')
+  assert.equal(await page.locator('main').isVisible(), true)
+  assert.equal(await page.locator('#notice').count(), 0)
+  await noOverflow(page)
+})
+
+test('a failed fetch turns the cover into a focused retry action', async page => {
+  let attempts = 0
+  await page.route('**/usage.json', async route => {
+    attempts++
+    if (attempts === 1) await route.fulfill({ status: 503, body: 'unavailable' })
+    else await route.fulfill({ json: fixture })
+  })
+  await page.goto(origin + '/', { waitUntil: 'domcontentloaded' })
+  const cover = page.locator('#ledger-cover')
+  await page.waitForFunction(() => document.getElementById('ledger-cover')?.dataset.state === 'error')
+  const retry = page.getByRole('button', { name: /try again/i })
+  await retry.waitFor()
+  assert.equal(await cover.getAttribute('aria-busy'), 'false')
+  assert.equal(await page.locator('main').isVisible(), false)
+  assert.equal(await retry.evaluate(el => document.activeElement === el), true)
+  assert.equal((await cover.locator('.ledger-cover__panel--error .ledger-cover__title').innerText()).replace(/\s+/g, ' ').trim(), 'We lost the thread.')
+  assert.equal(await cover.locator('.ledger-cover__ticker').isVisible(), false)
+  assert.equal(await cover.locator('[data-lc-announcer]').getAttribute('aria-live'), 'assertive')
+  await retry.click()
+  await page.locator('#metrics .value').first().waitFor()
+  await page.waitForFunction(() => document.getElementById('ledger-cover').hidden)
+  assert.equal(await page.locator('main').isVisible(), true)
+  assert.equal(attempts, 2)
+})
+
 test('an empty ledger offers a retry on mobile without showing fabricated totals', async page => {
   await page.setViewportSize(mobile)
   let attempts = 0

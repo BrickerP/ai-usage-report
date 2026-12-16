@@ -33,9 +33,11 @@
       throw Error('Invalid ledger')
     }
   } catch {
-    $('notice').innerHTML = 'The ledger could not load. <button class="method">Try again</button>'
-    $('notice').querySelector('button').onclick = () => location.reload()
+    LedgerCover.fail()
     return
   }
-  $('notice').remove()
-  document.querySelector('main').hidden = false
+  LedgerCover.complete({
+    onReveal() {
+      document.querySelector('main').hidden = false
+    },
+  })
