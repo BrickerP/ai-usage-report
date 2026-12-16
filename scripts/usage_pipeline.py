@@ -826,9 +826,10 @@ def key2_points_from_fragments(
     window_start: str,
     window_end: str,
 ) -> tuple[dict[str, dict[str, Counter]], list[str]]:
-    """Sum external-key usage by model and day across all Macs."""
+    """Sum external-key usage by canonical gateway model and day across all Macs."""
     points: dict[str, dict[str, Counter]] = defaultdict(lambda: defaultdict(Counter))
     machines: list[str] = []
+    model_aliases = opencode_key2_usage.load_aliases()
     for fragment in fragments:
         daily = opencode_key2_usage.section_daily(fragment.get("oneapi_key2"))
         if not daily:
@@ -840,7 +841,11 @@ def key2_points_from_fragments(
             if not (window_start <= point["date"] <= window_end):
                 continue
             for entry in point["models"]:
-                counts = points[point["date"]][entry["model"]]
+                # Re-resolve stored names so fragments written before an alias
+                # was verified join the same canonical model (including retired
+                # machines that will never be re-collected).
+                model = opencode_key2_usage.gateway_model(entry["model"], model_aliases)
+                counts = points[point["date"]][model]
                 counts["requests"] += entry["requests"]
                 for field in opencode_key2_usage.TOKEN_FIELDS:
                     counts[field] += entry[field]

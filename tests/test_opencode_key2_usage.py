@@ -240,6 +240,7 @@ class ModelAndSectionTests(unittest.TestCase):
         self.assertEqual(key2.gateway_model("Opus 5.5", aliases), "claude-opus-5-5")
         self.assertEqual(key2.gateway_model("DeepSeek-V4.1-Flash", aliases), "deepseek-v4.1-flash-1017")
         self.assertEqual(key2.gateway_model("gpt-6.2-sol", aliases), "gpt-6.2-sol")
+        self.assertEqual(key2.gateway_model("gpt-6.1-sol-满血版", aliases), "gpt-6.1-sol")
         self.assertEqual(key2.gateway_model("Gemini 4 Carbon", aliases), "Gemini 4 Carbon")
 
     def test_merge_replaces_reread_days_but_never_lowers_one(self):

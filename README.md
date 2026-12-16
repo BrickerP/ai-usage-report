@@ -209,7 +209,12 @@ Do not use `--force-reseed` for this migration.
   rate, not its temporary promotion). Each publish prices every Codex and Claude
   model that has persisted input, output, and cache tokens, on every stored day,
   from every Mac and the gateway. Days without component data retain their
-  recorded estimate. Cursor uses dashboard charges. One API quota converts at
+  recorded estimate. `gpt-reserve` is Codex's Luna Reserve allowance bucket for
+  the underlying GPT-5.6 Luna model, so it is priced at Luna's rate. The verified
+  OpenCode alias `gpt-6.1-sol-满血版` resolves to `gpt-6.1-sol`, including in
+  historical fragments from retired machines. `gpt-5.3-codex-spark` stays
+  unpriced because OpenAI lists it as a ChatGPT Pro research preview without a
+  stable public API list rate. Cursor uses dashboard charges. One API quota converts at
   250,000 units per yuan. The USD estimate for residual families uses a fixed
   0.14 USD/CNY rate.
   Each model stores `gateway` for primary-account quota and `external` for
