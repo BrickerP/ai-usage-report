@@ -543,6 +543,28 @@ class CursorReconciliationTests(unittest.TestCase):
         self.assertEqual(cursor["last_event_day"], "")
         self.assertEqual(cursor["error"], "cursor_incomplete")
 
+    def test_empty_object_cursor_query_is_a_complete_zero_event_snapshot(self):
+        with (
+            mock.patch.object(usage_report.cursor_api, "read_cursor_state", return_value={"access_token": "token"}),
+            mock.patch.object(usage_report.cursor_api, "cursor_product_version", return_value="test"),
+            mock.patch.object(usage_report.cursor_api, "CursorClient"),
+            mock.patch.object(usage_report, "fetch_cursor_aggregate_audit", return_value={}),
+            mock.patch.object(usage_report, "call_cursor", return_value={}) as call,
+        ):
+            result = usage_report.fetch_cursor_usage(
+                Path("/tmp"), 10, "Asia/Shanghai", end_ms=1_785_513_600_000
+            )
+        self.assertEqual(call.call_count, 1)
+        self.assertTrue(result["available"])
+        self.assertTrue(result["complete"])
+        self.assertEqual(result["error"], "")
+        history = result["history"]
+        self.assertEqual(history["events"], 0)
+        self.assertEqual(history["window_end"], "2026-07-31")
+        self.assertEqual(history["last_event_day"], "")
+        self.assertEqual(history["total_tokens"], 0)
+        self.assertEqual(result["daily_timeline"], [])
+
     def test_cursor_missing_charged_cost_keeps_snapshot_incomplete(self):
         event = {
             "timestamp": 1_785_283_200_000,
