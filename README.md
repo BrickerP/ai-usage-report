@@ -154,7 +154,9 @@ Do not use `--force-reseed` for this migration.
 | `scripts/generate_readme_cards.mjs` | Dynamic summary + weekly Skyline SVG generator |
 | `scripts/usage_pipeline.py` | Collect + merge |
 | `scripts/ai_usage_comparison_image.py` | Compatibility CLI for the former collector name |
-| `scripts/model_prices.v1.json` | Versioned list-price ledger for Codex and Claude Code |
+| `scripts/pricing/data/*.jsonl` | Append-only, effective-dated model rates, verified aliases, and reviewed unresolved models |
+| `scripts/prices.py` | Price ledger CLI: append/update, alias, unresolved, resolve, history, validate, check-usage |
+| `scripts/pricing_ledger.py` | Ledger validation/resolution and deterministic token-level coverage audit |
 | `scripts/cursor_usage_api.py` | Cursor session, API, redaction, and event normalization library |
 | `scripts/cursor_usage_api_probe.py` | Manual Cursor diagnostic export CLI |
 | `scripts/oneapi_usage.py` | One API browser collection, model ownership filter, external-key pricing, and aggregation |
@@ -204,9 +206,15 @@ Do not use `--force-reseed` for this migration.
   (a call with no key-1 record used key 2). Override the paths with
   `OPENCODE_DB_PATH` and `ONEAPI_KEY_LEDGER_DIR`.
 - Costs: Codex and Claude Code are compared at official API list prices. The
-  checked-in, versioned ledger `scripts/model_prices.v1.json` holds the OpenAI and
+  checked-in append-only ledger `scripts/pricing/data/` holds the OpenAI and
   Anthropic standard rates (short-context rates for GPT; GPT-5.6 Sol at its regular
-  rate, not its temporary promotion). Each publish prices every Codex and Claude
+  rate, not its temporary promotion). `rates.jsonl` is never rewritten: each new
+  model or price change appends one fact with `effective_from` (first usage date
+  it applies to) and `recorded_at` (when it was verified and written). Usage is
+  priced by its own date, so a future change never reprices older days.
+  `aliases.jsonl` stores verified raw-name mappings, and `unresolved.jsonl`
+  stores dated rechecks of models known to lack an official API price.
+  Each publish prices every Codex and Claude
   model that has persisted input, output, and cache tokens, on every stored day,
   from every Mac and the gateway. Days without component data retain their
   recorded estimate. `gpt-reserve` is Codex's Luna Reserve allowance bucket for
@@ -221,6 +229,33 @@ Do not use `--force-reseed` for this migration.
   estimated external-key charges, both in CNY. The latter uses the primary
   account's OpenCode rate per token for that model in the same window, or
   the observed model rate across sources if no OpenCode rate exists.
+
+### Append-only pricing ledger
+
+`public/usage.json` includes a deterministic `pricingAudit` computed during every
+merge. It recalculates coverage per token/source instead of trusting the legacy
+`unpriced` boolean, lists gaps with model, reason, days and token counts, and
+marks fresh `unresolved` entries as allowlisted. A model without a rule or a
+component without a rate becomes an alert; a registered unresolved model becomes
+an alert again once its check is older than 14 days. The check is local, takes
+milliseconds, and calls neither an LLM nor the network.
+
+```bash
+python3 scripts/prices.py validate
+python3 scripts/prices.py append MODEL --effective-from 2027-01-08 \
+  --rate input=10 --rate output=50 --rate cache_read=0.5 --rate cache_create=12.5 \
+  --source-url https://official.example/pricing
+python3 scripts/prices.py resolve MODEL --date 2027-01-09
+python3 scripts/prices.py history MODEL
+python3 scripts/prices.py check-usage public/usage.json --fail-on-alert
+```
+
+Rates are USD per million tokens in the ledger and converted to per-token values
+by the pipeline. Normal appends need an `effective_from` later than the previous
+version; changing an already-effective date requires `--correction --reason`
+and still only appends a new fact (newer `recorded_at` wins on that date).
+Identical retries are no-ops. See `scripts/pricing/README.md` for the schema,
+exit codes, audit reasons, and baseline deduplication.
 
 The collector resolves OpenCode names against model IDs observed in gateway
 statistics across the ledger. Exact names win. Case, Unicode width, spaces, underscores and
