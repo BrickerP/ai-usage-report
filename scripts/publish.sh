@@ -45,6 +45,13 @@ export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:${PA
 GH_PUBLISH_ACCOUNT="${GH_PUBLISH_ACCOUNT:-BrickerP}"
 REMOTE_NAME="${REMOTE_NAME:-origin}"
 PUBLISH_BRANCH="${PUBLISH_BRANCH:-main}"
+# coordinator (default, one primary machine) owns account-level sources and the
+# shared report. contributor machines may ONLY publish their own local fragment.
+PUBLISH_ROLE="${AI_USAGE_PUBLISH_ROLE:-coordinator}"
+case "$PUBLISH_ROLE" in
+  coordinator|contributor) ;;
+  *) printf 'ERROR: invalid AI_USAGE_PUBLISH_ROLE: %s (expected coordinator|contributor)\n' "$PUBLISH_ROLE" >&2; exit 2 ;;
+esac
 RETRY_ATTEMPTS="${AI_USAGE_RETRY_ATTEMPTS:-3}"
 RETRY_DELAY_SECONDS="${AI_USAGE_RETRY_DELAY_SECONDS:-300}"
 PULL_RETRY_ATTEMPTS="${AI_USAGE_PULL_RETRY_ATTEMPTS:-3}"
@@ -609,6 +616,62 @@ pull_latest() {
   ensure_on_publish_branch
 }
 
+
+# Contributor machines (e.g. M3) only capture and push their own durable machine
+# fragment. They never collect account-level sources or rewrite shared reports.
+publish_contributor_fragment() {
+  local rel fragment changed staged ahead files attempt
+  local -a commit_identity
+  (( BACKFILL_CODEX_CACHE == 0 )) || die "contributor role does not support --backfill-codex-cache"
+  (( SKIP_COLLECT == 0 )) || die "contributor role always collects its own local fragment"
+  [[ -n "${AI_USAGE_MACHINE_ID:-}" ]] || die "AI_USAGE_MACHINE_ID is required for contributor role"
+  rel="public/machines/${AI_USAGE_MACHINE_ID}.json"
+  fragment="$(machine_fragment_path)" || die "cannot resolve machine fragment path"
+  [[ -f "$fragment" ]] || die "local fragment missing: $rel"
+  git cat-file -e "HEAD:$rel" 2>/dev/null || die "contributor fragment is not tracked at HEAD: $rel"
+  changed="$(git diff --name-only HEAD --)"
+  if [[ -z "$changed" ]]; then
+    git fetch "$REMOTE_NAME" "$PUBLISH_BRANCH" || die "contributor fetch failed"
+    ahead="$(git rev-list --count "${REMOTE_NAME}/${PUBLISH_BRANCH}..HEAD")"
+    if (( ahead == 0 )); then
+      log "contributor fragment unchanged; nothing to publish"
+      return 0
+    fi
+    files="$(git diff --name-only "${REMOTE_NAME}/${PUBLISH_BRANCH}...HEAD")"
+    [[ "$files" == "$rel" ]] || die "refusing to push unpushed non-fragment commits: ${files//$'\n'/, }"
+    log "retrying push of previously committed contributor fragment"
+  else
+    [[ "$changed" == "$rel" ]] || die "contributor role refuses tracked changes outside its fragment: ${changed//$'\n'/, }"
+    if (( SKIP_PUSH == 1 )); then
+      log "contributor local-only update complete; skip push (--skip-push)"
+      return 0
+    fi
+    require_publish_auth
+    git add -- "$rel"
+    staged="$(git diff --cached --name-only)"
+    [[ "$staged" == "$rel" ]] || die "contributor staged set is not exactly the local fragment"
+    commit_identity=(-c "user.email=${GH_PUBLISH_ACCOUNT}@users.noreply.github.com" -c "user.name=${GH_PUBLISH_ACCOUNT}")
+    git "${commit_identity[@]}" commit -m "Update local usage fragment ${AI_USAGE_MACHINE_ID} $(date -u '+%Y-%m-%dT%H:%MZ')" -- "$rel" || die "contributor fragment commit failed"
+  fi
+  attempt=1
+  while (( attempt <= 3 )); do
+    git fetch "$REMOTE_NAME" "$PUBLISH_BRANCH" || { sleep 5; ((attempt += 1)); continue; }
+    if ! git pull --rebase "$REMOTE_NAME" "$PUBLISH_BRANCH"; then
+      git rebase --abort >/dev/null 2>&1 || true
+      die "contributor rebase failed; local fragment retained"
+    fi
+    if git push "$REMOTE_NAME" "HEAD:refs/heads/${PUBLISH_BRANCH}"; then
+      log "contributor fragment published: $rel"
+      log "=== publish OK (contributor fragment only) ==="
+      return 0
+    fi
+    log "WARN: contributor push rejected (attempt ${attempt}/3); retrying after fetch/rebase"
+    sleep 5
+    ((attempt += 1))
+  done
+  die "contributor fragment push failed after retries"
+}
+
 collect_local_usage() {
   local extra_args=()
   if [[ -n "${AI_USAGE_MACHINE_ID:-}" ]]; then
@@ -956,6 +1019,11 @@ require_backfill_at_remote_tip
 if (( SKIP_COLLECT == 0 && BACKFILL_CODEX_CACHE == 0 )); then
   log "capturing local usage → public/machines/ (network-independent)"
   collect_local_usage
+fi
+
+if [[ "$PUBLISH_ROLE" == "contributor" ]]; then
+  publish_contributor_fragment
+  exit 0
 fi
 
 if (( SKIP_PUSH == 0 )); then
