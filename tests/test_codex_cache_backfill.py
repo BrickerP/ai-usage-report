@@ -661,9 +661,12 @@ class CliContractTests(unittest.TestCase):
                 )
                 for source in (ROOT / "scripts").glob("*.py"):
                     (repo / "scripts" / source.name).write_bytes(source.read_bytes())
-                (repo / "scripts" / "model_prices.v1.json").write_bytes(
-                    (ROOT / "scripts" / "model_prices.v1.json").read_bytes()
-                )
+                (repo / "scripts" / "pricing" / "data").mkdir(parents=True)
+                for source in (ROOT / "scripts" / "pricing" / "data").iterdir():
+                    if source.is_file():
+                        (repo / "scripts" / "pricing" / "data" / source.name).write_bytes(
+                            source.read_bytes()
+                        )
                 (repo / ".gitignore").write_bytes((ROOT / ".gitignore").read_bytes())
 
                 fragment = repo / "public" / "machines" / "mac-test.json"

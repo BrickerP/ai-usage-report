@@ -26,7 +26,7 @@ DEFAULT_TZ = "Asia/Shanghai"
 PUBLIC_SCHEMA_VERSION = 4
 MODEL_BREAKDOWN_VERSION = 5
 DEFAULT_MACHINES_DIR = REPO_ROOT / "public" / "machines"
-PINNED_MODEL_PRICES_PATH = SCRIPTS_DIR / "model_prices.v1.json"
+PRICING_DATA_DIR = SCRIPTS_DIR / "pricing" / "data"
 CURSOR_START = dt.datetime(2025, 1, 1, tzinfo=dt.timezone.utc)
 CURSOR_PRICING_VERSION = "cursor-charged-cents-v1"
 CURSOR_PRICING_PROVENANCE = "filtered-events-charged-cents"
@@ -37,23 +37,6 @@ DEFAULT_ONEAPI_STATUS_PATH = (
     / "ai-usage-report"
     / "oneapi-status.json"
 )
-
-
-def load_pinned_model_prices(path: Path = PINNED_MODEL_PRICES_PATH) -> dict[str, Any]:
-    """Load the checked-in price ledger used for reproducible estimates."""
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        raise RuntimeError(f"invalid pinned model price ledger: {path}: {exc}") from exc
-    if not isinstance(payload, dict) or not str(payload.get("pricing_version") or ""):
-        raise RuntimeError(f"invalid pinned model price ledger: {path}")
-    if not isinstance(payload.get("models"), list):
-        raise RuntimeError(f"pinned model price ledger has no models: {path}")
-    return payload
-
-
-PINNED_MODEL_PRICES = load_pinned_model_prices()
-PRICING_VERSION = str(PINNED_MODEL_PRICES["pricing_version"])
 
 
 def stable_snapshot_id(value: Any) -> str:
@@ -83,6 +66,10 @@ opencode_key2_usage = load_module(
     "opencode_key2_usage", SCRIPTS_DIR / "opencode_key2_usage.py"
 )
 ledger_site = load_module("ledger_site", SCRIPTS_DIR / "ledger_site.py")
+pricing_ledger = load_module("pricing_ledger", SCRIPTS_DIR / "pricing_ledger.py")
+PRICING_CATALOG = pricing_ledger.load_catalog(PRICING_DATA_DIR)
+PINNED_MODEL_PRICES = PRICING_CATALOG.legacy_payload()
+PRICING_VERSION = PRICING_CATALOG.version
 
 
 def safe_int(value: Any) -> int:
@@ -1598,20 +1585,8 @@ def model_breakdown_tokens(breakdown: dict[str, Any]) -> int:
 
 
 def pinned_price_index() -> dict[str, dict[str, Any]]:
-    index: dict[str, dict[str, Any]] = {}
-    for raw in PINNED_MODEL_PRICES.get("models") or []:
-        if not isinstance(raw, dict):
-            continue
-        canonical = str(raw.get("model") or "").strip()
-        if not canonical:
-            continue
-        entry = dict(raw)
-        entry["canonical_model"] = canonical
-        for name in [canonical, *(raw.get("aliases") or [])]:
-            normalized = str(name or "").strip()
-            if normalized:
-                index[normalized] = entry
-    return index
+    """Latest per-token view; calculations resolve by usage date separately."""
+    return PRICING_CATALOG.pinned_index()
 
 
 PINNED_PRICE_INDEX = pinned_price_index()
@@ -1710,6 +1685,9 @@ def reprice_models_with_pinned_ledger(usage: Any) -> Any:
     for day_index, day in enumerate(patched.get("daily") or []):
         if not isinstance(day, dict):
             continue
+        raw_usage_date = day.get("date")
+        parsed_usage_date = parse_codex_date(raw_usage_date) if isinstance(raw_usage_date, str) else None
+        usage_date = parsed_usage_date.strftime("%Y-%m-%d") if parsed_usage_date else None
         original_day_cost = safe_float(
             day.get("costUSD")
             if day.get("costUSD") is not None
@@ -1748,7 +1726,7 @@ def reprice_models_with_pinned_ledger(usage: Any) -> Any:
                 continue
             active += 1
             name = str(breakdown.get("modelName") or "unknown").strip() or "unknown"
-            price = PINNED_PRICE_INDEX.get(name)
+            price = PRICING_CATALOG.resolve_entry(name, usage_date)
             priced_components = (
                 safe_int(breakdown.get("inputTokens"))
                 + safe_int(breakdown.get("outputTokens"))
@@ -1760,6 +1738,7 @@ def reprice_models_with_pinned_ledger(usage: Any) -> Any:
                 breakdown["pricing_version"] = PRICING_VERSION
                 breakdown["pricing_provenance"] = "pinned-ledger"
                 breakdown["canonical_model"] = price["canonical_model"]
+                breakdown["pricing_rule_id"] = price["rule_id"]
                 pinned += 1
             else:
                 unresolved += 1
@@ -1831,16 +1810,22 @@ LIST_PRICED_PREFIXES = ("codex", "claude")
 LEGACY_RESIDUAL_MODEL = "Legacy collector residual"
 
 
-def list_price_cost(model: dict[str, Any]) -> float | None:
-    """Price one normalized model row from its token components, if possible."""
-    price = PINNED_PRICE_INDEX.get(str(model.get("model") or "").strip())
+def list_price_cost(model: dict[str, Any], usage_date: str | None = None) -> float | None:
+    """Price one normalized model row using the rate effective on its usage date."""
+    price = PRICING_CATALOG.resolve_entry(str(model.get("model") or "").strip(), usage_date)
     if price is None or not model.get("components_complete"):
         return None
+    input_tokens = safe_int(model.get("input"))
+    output_tokens = safe_int(model.get("output"))
+    cache_read = safe_int(model.get("cache_read"))
     cache_write = safe_int(model.get("cache_create")) + safe_int(model.get("cache_write"))
+    for key, count in (("input", input_tokens), ("output", output_tokens), ("cache_read", cache_read), ("cache_create", cache_write)):
+        if count > 0 and key not in price:
+            return None
     return (
-        safe_int(model.get("input")) * safe_float(price.get("input"))
-        + safe_int(model.get("output")) * safe_float(price.get("output"))
-        + safe_int(model.get("cache_read")) * safe_float(price.get("cache_read"))
+        input_tokens * safe_float(price.get("input"))
+        + output_tokens * safe_float(price.get("output"))
+        + cache_read * safe_float(price.get("cache_read"))
         + cache_write * safe_float(price.get("cache_create"))
     )
 
@@ -1854,6 +1839,7 @@ def apply_list_prices(rows: list[dict[str, Any]]) -> None:
     residual is dropped once every token-bearing model of the day is priced.
     """
     for row in rows:
+        usage_date = str(row.get("date") or "") or None
         for prefix in LIST_PRICED_PREFIXES:
             models = normalize_models(row.get(f"{prefix}_models"))
             unattributed_cost = max(
@@ -1865,15 +1851,17 @@ def apply_list_prices(rows: list[dict[str, Any]]) -> None:
             for model in models:
                 if safe_int(model.get("tokens")) <= 0:
                     continue
-                cost = list_price_cost(model)
+                cost = list_price_cost(model, usage_date)
                 if cost is None:
                     unpriced += 1
                     continue
+                price = PRICING_CATALOG.resolve_entry(model["model"], usage_date)
                 model["cost"] = cost
-                model["canonical_model"] = PINNED_PRICE_INDEX[model["model"]]["canonical_model"]
+                model["canonical_model"] = price["canonical_model"]
                 model.pop("pricing_versions", None)
                 model["pricing_version"] = PRICING_VERSION
                 model["pricing_provenance"] = "pinned-ledger"
+                model["pricing_rule_id"] = price["rule_id"]
                 priced += 1
             if not priced:
                 continue
@@ -2486,8 +2474,12 @@ def ledger_payload(
     days = [ledger_day(row, charges) for row in daily_rows]
     if charges:
         raise ValueError(f"unmatched gateway model on {next(iter(charges))[0]}")
+    generated_at = dt.datetime.now(tz=resolve_tz(timezone)).isoformat(timespec="seconds")
+    pricing_audit = pricing_ledger.audit_usage(
+        PRICING_CATALOG, {"generatedAt": generated_at, "days": days}, as_of=generated_at[:10],
+    )
     return {
-        "generatedAt": dt.datetime.now(tz=resolve_tz(timezone)).isoformat(timespec="seconds"),
+        "generatedAt": generated_at,
         "timezone": timezone,
         "sources": sources,
         "gatewayStart": first,
@@ -2495,6 +2487,7 @@ def ledger_payload(
         "cursorMutableFrom": cursor_from,
         "cursorPricingVersion": cursor_pricing,
         "pricingVersion": PRICING_VERSION,
+        "pricingAudit": pricing_audit,
         "days": days,
     }
 
