@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 
 from pricing_ledger import (
-    AUDIT_SCHEMA, DEFAULT_DATA_DIR, DEFAULT_STATUS, DEFAULT_TIER, DEFAULT_UNRESOLVED_TTL_DAYS,
+    AUDIT_SCHEMA, DEFAULT_DATA_DIR, DEFAULT_STATUS, DEFAULT_TIER,
     Catalog, PricingLedgerError, append_alias, append_rate, append_unresolved, audit_usage,
     build_baseline, compare_with_baseline, load_catalog, parse_rate_arguments, read_baseline,
     write_baseline,
@@ -76,7 +76,6 @@ def _parser() -> argparse.ArgumentParser:
     check = commands.add_parser("check-usage", help="audit token coverage in a usage ledger; exit 0 unless inputs are invalid")
     check.add_argument("usage", help="path to public usage.json")
     check.add_argument("--as-of", help="audit date; defaults to usage.generatedAt date")
-    check.add_argument("--unresolved-ttl-days", type=int, default=DEFAULT_UNRESOLVED_TTL_DAYS)
     check.add_argument("--baseline", help="previous pricing alert baseline JSON")
     check.add_argument("--write-baseline", help="atomically save current alert baseline after the audit")
     check.add_argument("--fail-on-alert", action="store_true", help="exit 2 when any non-allowlisted gap exists")
@@ -131,7 +130,7 @@ def main(argv: list[str] | None = None) -> int:
                 raise PricingLedgerError(f"cannot read usage payload: {exc}") from exc
             if not isinstance(payload, dict) or not isinstance(payload.get("days"), list):
                 raise PricingLedgerError("usage payload must be an object with days[]")
-            audit = audit_usage(catalog, payload, as_of=args.as_of, unresolved_ttl_days=args.unresolved_ttl_days)
+            audit = audit_usage(catalog, payload, as_of=args.as_of)
             result: dict[str, object] = dict(audit)
             if args.baseline:
                 comparison = compare_with_baseline(audit, read_baseline(args.baseline))

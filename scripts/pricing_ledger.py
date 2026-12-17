@@ -30,7 +30,6 @@ TIERS = {"standard", "long_context", "fast", "batch", "flex", "priority"}
 DEFAULT_STATUS = "official-regular"
 DEFAULT_TIER = "standard"
 DEFAULT_CURRENCY = "USD"
-DEFAULT_UNRESOLVED_TTL_DAYS = 14
 AUDIT_SCHEMA = "pricing-audit.v1"
 BASELINE_SCHEMA = "pricing-alert-baseline.v1"
 
@@ -619,7 +618,7 @@ def _fingerprint(raw: str, canonical: str, reason: str) -> str:
     return _sha256_text(canonical_json({"model": raw, "canonicalModel": canonical, "reason": reason}))[:16]
 
 
-def audit_usage(catalog: Catalog, payload: dict[str, Any], *, as_of: str | None = None, unresolved_ttl_days: int = DEFAULT_UNRESOLVED_TTL_DAYS) -> dict[str, Any]:
+def audit_usage(catalog: Catalog, payload: dict[str, Any], *, as_of: str | None = None) -> dict[str, Any]:
     """Recompute per-token price coverage from actual ledger rows.
 
     Codex tokens are split into local (requires a pinned list rate), gateway
@@ -627,13 +626,10 @@ def audit_usage(catalog: Catalog, payload: dict[str, Any], *, as_of: str | None 
     external estimate).  This intentionally does not trust the legacy
     model.unpriced boolean, which cannot represent partial coverage.
     """
-    if unresolved_ttl_days < 0:
-        raise PricingLedgerError("unresolved_ttl_days must be non-negative")
     generated = payload.get("generatedAt") if isinstance(payload, dict) else None
     if as_of is None:
         as_of = str(generated)[:10] if generated else utc_today()
     as_of = normalize_date(as_of, "as_of")
-    as_of_date = dt.date.fromisoformat(as_of)
     gaps: dict[tuple[str, str, str, bool], dict[str, Any]] = {}
     total_tokens = 0
     total_unpriced = 0
@@ -673,13 +669,12 @@ def audit_usage(catalog: Catalog, payload: dict[str, Any], *, as_of: str | None 
             family = str(model.get("family") or "")
             unpriced_parts: list[tuple[int, str, bool]] = []
 
-            unresolved = catalog.unresolved.get(canonical)
-            unresolved_fresh = False
-            unresolved_due = False
-            if unresolved is not None and catalog.resolve(canonical, date_key) is None:
-                age = (as_of_date - dt.date.fromisoformat(unresolved["checked_at"])).days
-                unresolved_fresh = age <= unresolved_ttl_days
-                unresolved_due = not unresolved_fresh
+            # Append-only allowlist: an explicitly unresolved model stays known
+            # until an official rate fact is appended for it. The dated check is
+            # provenance, not an expiry timer.
+            unresolved_fresh = (
+                canonical in catalog.unresolved and catalog.resolve(canonical, date_key) is None
+            )
 
             if family == "Codex":
                 gateway_total = _safe_tokens(model.get("gatewayTokens")) if model.get("gatewayTokens") is not None else 0
@@ -693,8 +688,6 @@ def audit_usage(catalog: Catalog, payload: dict[str, Any], *, as_of: str | None 
                     if rate is None:
                         if unresolved_fresh:
                             unpriced_parts.append((local_tokens, "known_unresolved", True))
-                        elif unresolved_due:
-                            unpriced_parts.append((local_tokens, "unresolved_recheck_due", False))
                         else:
                             unpriced_parts.append((local_tokens, "missing_rate", False))
                     else:
@@ -710,8 +703,6 @@ def audit_usage(catalog: Catalog, payload: dict[str, Any], *, as_of: str | None 
                 if rate is None:
                     if unresolved_fresh:
                         unpriced_parts.append((tokens, "known_unresolved", True))
-                    elif unresolved_due:
-                        unpriced_parts.append((tokens, "unresolved_recheck_due", False))
                     elif not _safe_money(model.get("cost")) or model.get("unpriced") is True:
                         unpriced_parts.append((tokens, "missing_rate", False))
                     # Historical Claude rows without component facts keep their recorded
@@ -755,7 +746,6 @@ def audit_usage(catalog: Catalog, payload: dict[str, Any], *, as_of: str | None 
         "catalogVersion": catalog.version,
         "ledgerDigest": catalog.digest,
         "asOf": as_of,
-        "unresolvedTtlDays": unresolved_ttl_days,
         "summary": {
             "records": records,
             "tokens": total_tokens,

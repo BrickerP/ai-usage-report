@@ -6,7 +6,7 @@ Prices are checked-in facts, not scraped at render time. No model or network cal
 
 - `data/rates.jsonl`: immutable price facts. Append one line when a previously unpriced model gets an official rate, a regular price changes, or a historical mistake is explicitly corrected.
 - `data/aliases.jsonl`: verified raw model/alias name → canonical priced model.
-- `data/unresolved.jsonl`: date-stamped rechecks that a model is still officially unpriced. It never prices tokens; it only allowlists the *known* gap. Checks older than 14 days alert again.
+- `data/unresolved.jsonl`: date-stamped record that a model is officially unpriced. It never prices tokens; it only allowlists the *known* gap. It has no expiry timer: it stays allowlisted until an official rate is appended, at which point it stops being unresolved automatically (history is retained).
 
 Each rate line carries `model`, `rates` (USD per million tokens: `input`, `output`, optional `cache_read`, `cache_create`), `effective_from` (which usage day starts using it), `recorded_at` (UTC time the fact was recorded), `source_url`, `status` and `tier`. `rule_id` is the SHA-256 of the fact.
 
@@ -17,7 +17,7 @@ Each rate line carries `model`, `rates` (USD per million tokens: `input`, `outpu
 3. **Normal updates move forward.** The new `effective_from` must be later than the existing latest one and `recorded_at` must increase. Retrying identical rates returns `unchanged` without writing.
 4. **Corrections are explicit.** Rewriting an effective date in the past requires `--correction --reason "...";` it still appends a new fact and wins by newer `recorded_at`.
 5. **Aliases are immutable and acyclic.** A raw alias cannot point at an alias, a directly priced model cannot be an alias, and a conflicting re-map is rejected.
-6. **Unresolved needs fresh evidence.** Marking requires reason, official URL and check date; it is rejected for priced models. Adding a rate later automatically removes it from the unresolved set without deleting its history.
+6. **Unresolved is explicit, not expiring.** Marking requires reason, official URL and date; it is rejected for priced models. Adding a rate later automatically removes it from the active unresolved set without deleting its history. No periodic re-confirmation is required.
 7. **Fail closed.** Duplicate JSON keys, corrupt lines, decreasing record times, non-monotonic regular rates, invalid dates/rates/URLs, missing reasons and conflicting alias/unresolved records raise an error (CLI exit 1).
 
 Writes lock the ledger directory with `flock`, append with `O_APPEND`, and fsync both file and directory.
@@ -48,12 +48,17 @@ Every published ledger includes `pricingAudit` from `pricing_ledger.audit_usage`
 - Claude tokens need the pinned rate or retain a nonzero recorded collector-legacy estimate when historical components are unavailable.
 - One API residual families check metered gateway / estimated external portions separately; Cursor keeps dashboard charges.
 - A rate missing a used token component yields `missing_rate_component`; incomplete component facts yield `token_components_incomplete`.
-- Known unresolved gaps are allowlisted only while `checked_at` is within TTL; otherwise `unresolved_recheck_due`. Unknown models are `missing_rate`.
+- Known unresolved gaps are allowlisted by their explicit unresolved record, regardless of age, until a rate is appended. Unknown models are `missing_rate`.
 
 Output includes `summary` (priced/unpriced/known-unresolved/attention tokens, models, attentionRequired), `gaps` (model, canonical, reason, first/last date, days, token counts, fingerprint), and `alerts` (non-allowlisted gaps). The test suite audits the published ledger; a new unregistered unpriced model or stale unresolved check fails CI. Baseline comparison labels alerts `new`, `worsened`, `unchanged`, `resolved` and sets `notify` for new or worsened gaps.
 
-## Scope
+## Daily official-price watcher
 
-Implemented: append/update/alias/unresolved CLI, date-effective pricing integrated into `usage_pipeline.py`, migrated current rates, automatic audit in every published ledger, local tests.
+`python3 scripts/price_watch.py` is deterministic and uses plain HTTP plus fixed table parsers for the official OpenAI and Anthropic Markdown pricing pages. It compares all directly priced/used models plus unpriced models present in usage with today's effective rates.
 
-Not implemented yet: daily fetching/parsing official pricing pages, automatic proposal creation, and email/IM issue delivery. Those can call the same validated `append`/alias/mark-unresolved entry points and are a separate deterministic script, not an Agent.
+- No difference: reports `unchanged`. Models absent from official pages (legacy retired IDs) are listed for information and never deleted.
+- Clear new price or standard-rate change: `--apply` appends one dated fact per model using `effective_from` = detection date for an existing model, or first observed usage date for a previously unpriced used model. It never guesses ambiguous duplicate rows, partial rates or conflicts with an already scheduled future rate.
+- `--publish` commits only `rates.jsonl` and pushes from main (pull-rebase retry); fetch/parse failures or ambiguous changes write nothing.
+- `scripts/install-price-watch.sh` installs a daily launchd job with logs under `~/Library/Logs/ai-usage-report/`. The job runs a plain Python script; no Agent/LLM is involved.
+
+Not implemented: email/IM delivery. Changes are visible as appended ledger facts and automatic git commits; failures go to the launchd error log.

@@ -235,10 +235,10 @@ Do not use `--force-reseed` for this migration.
 `public/usage.json` includes a deterministic `pricingAudit` computed during every
 merge. It recalculates coverage per token/source instead of trusting the legacy
 `unpriced` boolean, lists gaps with model, reason, days and token counts, and
-marks fresh `unresolved` entries as allowlisted. A model without a rule or a
-component without a rate becomes an alert; a registered unresolved model becomes
-an alert again once its check is older than 14 days. The check is local, takes
-milliseconds, and calls neither an LLM nor the network.
+allowlists explicitly registered `unresolved` models indefinitely until an
+official rate is appended. Only an unknown model or a component without a rate
+raises an alert. The check is local, takes milliseconds, and calls neither an
+LLM nor the network.
 
 ```bash
 python3 scripts/prices.py validate
@@ -256,6 +256,15 @@ version; changing an already-effective date requires `--correction --reason`
 and still only appends a new fact (newer `recorded_at` wins on that date).
 Identical retries are no-ops. See `scripts/pricing/README.md` for the schema,
 exit codes, audit reasons, and baseline deduplication.
+
+`scripts/price_watch.py` is the deterministic official-page updater: it fetches
+the official OpenAI and Anthropic Markdown pricing tables with plain HTTP,
+parses the Standard text-token columns with fixed rules, compares them with the
+rate effective today, and with `--apply` appends dated facts for clear new
+prices or ordinary price changes. Ambiguous rows, incomplete rates and already
+scheduled future rates are reported without guessing. It calls no LLM/Agent.
+`--publish` commits only the appended rate facts and pushes from `main`. Install
+`scripts/install-price-watch.sh` on a Mac to run it daily through launchd.
 
 The collector resolves OpenCode names against model IDs observed in gateway
 statistics across the ledger. Exact names win. Case, Unicode width, spaces, underscores and

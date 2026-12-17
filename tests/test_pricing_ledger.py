@@ -138,17 +138,15 @@ class AliasAndUnresolvedTests(LedgerFixture):
         catalog = ledger.load_catalog(self.data)
         self.assertEqual(catalog.resolve_entry("GPT Alias", "2027-01-01")["canonical_model"], "gpt-6.3-astra")
 
-    def test_unresolved_is_allowlisted_until_ttl_then_escalates(self) -> None:
+    def test_unresolved_stays_append_only_allowlisted_until_rate_is_appended(self) -> None:
         ledger.append_unresolved(self.data, "brand-new-model", reason="official page lists research preview only", checked_at="2026-12-17", source_url="https://example.com/model")
         catalog = ledger.load_catalog(self.data)
         self.assertEqual(catalog.unresolved_models, ["brand-new-model", "gpt-5.3-codex-spark"])
         payload = {"generatedAt": "2027-01-03T00:00:00+08:00", "days": [{"date": "2027-01-03", "models": [{"family": "Codex", "name": "brand-new-model", "tokens": 100, "input": 100, "output": 0, "cacheRead": 0, "cacheWrite": 0}]}]}
-        fresh = ledger.audit_usage(catalog, payload, as_of="2026-12-20", unresolved_ttl_days=14)
+        # No expiry timer: append-only unresolved state stays allowlisted however old the check is.
+        fresh = ledger.audit_usage(catalog, payload, as_of="2030-12-20")
         self.assertFalse(fresh["summary"]["attentionRequired"])
         self.assertEqual(fresh["gaps"][0]["reason"], "known_unresolved")
-        stale = ledger.audit_usage(catalog, payload, as_of="2027-01-02", unresolved_ttl_days=14)
-        self.assertTrue(stale["summary"]["attentionRequired"])
-        self.assertEqual(stale["gaps"][0]["reason"], "unresolved_recheck_due")
         with self.assertRaisesRegex(ledger.PricingLedgerError, "has direct rates"):
             ledger.append_unresolved(self.data, "gpt-6.3-astra", reason="bad", checked_at="2027-01-02", source_url="https://example.com/model")
         # Official pricing later resolves the allowlist gap without deleting history.
