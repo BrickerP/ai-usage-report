@@ -4,8 +4,10 @@ set -u
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PUBLISH_SCRIPT="${AI_USAGE_PUBLISH_SCRIPT:-$ROOT/scripts/publish.sh}"
+MODE="${AI_USAGE_JOB_RETRY_MODE:-bounded}"
 ATTEMPTS="${AI_USAGE_JOB_RETRY_ATTEMPTS:-3}"
 DELAY_SECONDS="${AI_USAGE_JOB_RETRY_DELAY_SECONDS:-${AI_USAGE_RETRY_DELAY_SECONDS:-300}}"
+MAX_DELAY_SECONDS="${AI_USAGE_JOB_MAX_RETRY_DELAY_SECONDS:-900}"
 LOCK_ROOT="${AI_USAGE_LOCK_ROOT:-${TMPDIR:-/tmp}}"
 
 log() { printf '[%s] launchd-run: %s\n' "$(date '+%F %T')" "$*"; }
@@ -20,6 +22,9 @@ if (( ATTEMPTS < 1 )); then
   log "ERROR: retry attempts must be at least 1"
   exit 2
 fi
+case "$MODE" in bounded|persistent) ;; *) log "ERROR: invalid retry mode: $MODE"; exit 2 ;; esac
+case "$MAX_DELAY_SECONDS" in ''|*[!0-9]*) log "ERROR: invalid max retry delay: $MAX_DELAY_SECONDS"; exit 2 ;; esac
+if (( MAX_DELAY_SECONDS < 1 )); then log "ERROR: max retry delay must be at least 1"; exit 2; fi
 
 machine_key="$(printf '%s' "${AI_USAGE_MACHINE_ID:-default}" | tr -c 'A-Za-z0-9._-' '-')"
 lock_path="${LOCK_ROOT%/}/ai-usage-report-${UID}-${machine_key}.lock"
@@ -89,8 +94,17 @@ trap 'handle_signal HUP 129' HUP
 
 attempt=1
 last_status=1
-while (( attempt <= ATTEMPTS )); do
-  log "whole-job attempt ${attempt}/${ATTEMPTS}"
+delay="$DELAY_SECONDS"
+while true; do
+  if [[ "$MODE" == bounded ]]; then
+    log "whole-job attempt ${attempt}/${ATTEMPTS} (bounded)"
+  else
+    log "whole-job attempt ${attempt} (persistent until success)"
+  fi
+  if [[ "${AI_USAGE_ENSURE_APPS:-0}" == "1" && -x "$ROOT/scripts/ensure-apps.sh" ]]; then
+    bash "$ROOT/scripts/ensure-apps.sh" || log "WARN: app preflight reported an issue; continuing"
+    sleep 2
+  fi
   bash "$PUBLISH_SCRIPT" &
   child_pid=$!
   if wait "$child_pid"; then
@@ -101,11 +115,20 @@ while (( attempt <= ATTEMPTS )); do
     last_status=$?
     child_pid=""
   fi
-  if (( attempt < ATTEMPTS )); then
-    log "publish failed (status=$last_status); retrying in ${DELAY_SECONDS}s"
-    sleep "$DELAY_SECONDS"
+  if [[ "$MODE" == bounded ]] && (( attempt >= ATTEMPTS )); then
+    break
   fi
-  ((attempt += 1))
+  log "publish failed (status=$last_status); retrying in ${delay}s"
+  # Plain sleep: a lock held by the same wrapper coalesces any extra launchd trigger.
+  sleep "$delay" &
+  child_pid=$!
+  wait "$child_pid" || true
+  child_pid=""
+  attempt=$((attempt + 1))
+  if [[ "$MODE" == persistent ]]; then
+    delay=$((delay * 2))
+    if (( delay > MAX_DELAY_SECONDS )); then delay="$MAX_DELAY_SECONDS"; fi
+  fi
 done
 
 log "ERROR: publish failed after ${ATTEMPTS} attempts (status=$last_status)"
