@@ -471,7 +471,12 @@ test('a retained source is marked on affected rows and the warning follows the s
   await page.locator('#clear').click()
   await page.locator('#clear').click()
   assert.equal(await page.locator('#rank .retained').count(), 1)
+  // Contrast is a steady-state accessibility assertion. Disable CSS colour
+  // transitions for this measurement and wait until the selected theme has
+  // actually been applied, otherwise a mid-transition frame can be sampled.
+  await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' })
   await page.locator('#theme').selectOption('dark')
+  await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark' && getComputedStyle(document.documentElement).backgroundColor !== 'rgb(255, 255, 255)')
   for (const size of [desktop, mobile]) {
     await page.setViewportSize(size)
     await noOverflow(page)

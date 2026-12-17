@@ -42,7 +42,7 @@ jobs:
   frontend:
     # Frontend consumes the checked-in ledger; both independent gates must pass
     # before deployment, without delaying compiler feedback on collector tests.
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     concurrency:
       group: ci-frontend-${{ github.ref }}
       cancel-in-progress: true
@@ -124,7 +124,7 @@ jobs:
   deploy:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [collector, frontend]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       pages: write
       id-token: write
