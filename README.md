@@ -205,6 +205,14 @@ Do not use `--force-reseed` for this migration.
   was derived once by matching local calls against this account's own log records
   (a call with no key-1 record used key 2). Override the paths with
   `OPENCODE_DB_PATH` and `ONEAPI_KEY_LEDGER_DIR`.
+- DSH external One API keys: the DSH `dsh-oneapi-split` plugin appends one
+  metadata-only event per completed upstream call to
+  `~/.dsh/oneapi-split/usage-YYYY-MM.jsonl` (timestamp, profile, key slot, key
+  fingerprint, model, purpose, disjoint token counts, success). The collector
+  keeps only slots 2 and above, groups them by local day and model, and sums them
+  into the same external-key series as OpenCode. Primary-account slot 1 events
+  are ignored because the gateway already reports that account. Override the
+  DSH home with `DSH_HOME`.
 - Costs: Codex and Claude Code are compared at official API list prices. The
   checked-in append-only ledger `scripts/pricing/data/` holds the OpenAI and
   Anthropic standard rates (short-context rates for GPT; GPT-5.6 Sol at its regular
