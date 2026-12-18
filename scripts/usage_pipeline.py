@@ -65,6 +65,7 @@ oneapi_usage = load_module("oneapi_usage", SCRIPTS_DIR / "oneapi_usage.py")
 opencode_key2_usage = load_module(
     "opencode_key2_usage", SCRIPTS_DIR / "opencode_key2_usage.py"
 )
+dsh_key_usage = load_module("dsh_key_usage", SCRIPTS_DIR / "dsh_key_usage.py")
 ledger_site = load_module("ledger_site", SCRIPTS_DIR / "ledger_site.py")
 pricing_ledger = load_module("pricing_ledger", SCRIPTS_DIR / "pricing_ledger.py")
 PRICING_CATALOG = pricing_ledger.load_catalog(PRICING_DATA_DIR)
@@ -2970,10 +2971,21 @@ def collect_local_machine(
             file=sys.stderr,
         )
         key2 = None
-    if key2 is not None:
+    try:
+        dsh = dsh_key_usage.collect_dsh_daily(
+            home=home, timezone=timezone, since=key2_since, until=today
+        )
+    except Exception as exc:  # never block the local capture on DSH's ledger
+        print(
+            f"WARN: DSH external One API key usage was not refreshed; kept stored days: {exc}",
+            file=sys.stderr,
+        )
+        dsh = None
+    combined_external = dsh_key_usage.merge_fresh_sections(key2, dsh)
+    if combined_external is not None:
         fragment_payload["oneapi_key2"] = opencode_key2_usage.merge_section(
             fragment_payload.get("oneapi_key2"),
-            key2,
+            combined_external,
             since=key2_since,
             collected_at=dt.datetime.now().astimezone().isoformat(timespec="seconds"),
         )
