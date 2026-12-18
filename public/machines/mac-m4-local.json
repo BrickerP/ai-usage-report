@@ -3,9 +3,9 @@
   "pricing_version": "ledger-957756297811",
   "machine_id": "mac-m4-local",
   "hostname": "yupengdeMacBook-Pro.local",
-  "collected_at": "2026-12-18T17:35:06+08:00",
-  "captured_at": "2026-12-18T17:35:06+08:00",
-  "snapshot_id": "mac-m4-local@2026-12-18T17:35:06+08:00",
+  "collected_at": "2026-12-18T17:38:15+08:00",
+  "captured_at": "2026-12-18T17:38:15+08:00",
+  "snapshot_id": "mac-m4-local@2026-12-18T17:38:15+08:00",
   "seeded_at": "2026-08-23T00:12:13+08:00",
   "seeded": true,
   "append_mode": true,
@@ -17,7 +17,7 @@
     "refreshed": 4,
     "today_updated": 0,
     "skipped": 0,
-    "regression_kept": 24,
+    "regression_kept": 25,
     "regression_dates": [
       "2026-09-08",
       "2026-09-09",
@@ -42,9 +42,12 @@
       "2026-11-04",
       "2026-11-06",
       "2026-11-18",
-      "2026-12-10"
+      "2026-12-10",
+      "2026-12-11"
     ],
-    "regression_reasons": {},
+    "regression_reasons": {
+      "2026-12-11:codex": "token_regression"
+    },
     "pricing_changes": [],
     "pricing_regression_dates": []
   },
@@ -3940,10 +3943,10 @@
           "pricing_version": "ledger-957756297811"
         }
       ],
-      "codex_snapshot_complete": true,
+      "codex_snapshot_complete": false,
       "codex_pricing_version": "ledger-957756297811",
-      "codex_pricing_complete": true,
-      "codex_pricing_provenance": "pinned-ledger"
+      "codex_pricing_complete": false,
+      "codex_pricing_provenance": "legacy-preserved"
     },
     {
       "date": "2026-12-14",
@@ -4077,19 +4080,32 @@
   ],
   "oneapi_key2": {
     "version": 1,
-    "collected_at": "2026-12-18T17:35:19+08:00",
+    "collected_at": "2026-12-18T17:38:25+08:00",
     "recomputed_from": "2026-11-09",
     "stats": {
-      "calls": 57125,
-      "key1_calls": 12152,
+      "calls": 57132,
+      "key1_calls": 12158,
       "key2_calls": 23927,
-      "unattributed_calls": 13617,
-      "unattributed_after_ledger": 68,
+      "unattributed_calls": 13618,
+      "unattributed_after_ledger": 69,
       "fork_copies": 24794,
-      "ledger_lines": 37298,
+      "ledger_lines": 37305,
       "backfill_lines": 7262,
       "ledger_since": "2026-11-20T14:40:38+08:00",
       "key3_calls": 7429,
+      "dsh": {
+        "files": 1,
+        "events": 22,
+        "external_calls": 14,
+        "primary_calls": 8,
+        "ignored": 0,
+        "malformed": 0,
+        "slots": {
+          "2": 8,
+          "3": 6,
+          "1": 8
+        }
+      },
       "kept_higher_dates": [
         "2026-11-20",
         "2026-11-24",
@@ -4106,9 +4122,6 @@
         "models": [
           {
             "model": "claude-opus-5-5",
-            "raw_models": [
-              "Opus 5.5"
-            ],
             "requests": 1320,
             "input": 576812960,
             "output": 886281,
@@ -4118,9 +4131,6 @@
           },
           {
             "model": "gpt-6-astra",
-            "raw_models": [
-              "gpt-6-astra"
-            ],
             "requests": 55,
             "input": 2022972,
             "output": 54993,
@@ -4130,9 +4140,6 @@
           },
           {
             "model": "deepseek-v4.1-flash-1017",
-            "raw_models": [
-              "DeepSeek-V4.1-Flash"
-            ],
             "requests": 34,
             "input": 435577,
             "output": 10332,
@@ -4142,9 +4149,6 @@
           },
           {
             "model": "claude-sonnet-5.5",
-            "raw_models": [
-              "Claude Sonnet 5.5"
-            ],
             "requests": 4,
             "input": 2752191,
             "output": 25049,
@@ -4161,9 +4165,6 @@
         "models": [
           {
             "model": "claude-opus-5-5",
-            "raw_models": [
-              "Opus 5.5"
-            ],
             "requests": 61,
             "input": 37498846,
             "output": 36741,
@@ -4180,9 +4181,6 @@
         "models": [
           {
             "model": "deepseek-v4.1-flash-1017",
-            "raw_models": [
-              "DeepSeek-V4.1-Flash"
-            ],
             "requests": 1,
             "input": 6634,
             "output": 59,
@@ -4199,9 +4197,6 @@
         "models": [
           {
             "model": "claude-opus-5-5",
-            "raw_models": [
-              "Opus 5.5"
-            ],
             "requests": 1112,
             "input": 507914361,
             "output": 817445,
@@ -4211,9 +4206,6 @@
           },
           {
             "model": "gpt-6-astra",
-            "raw_models": [
-              "gpt-6-astra"
-            ],
             "requests": 288,
             "input": 1449545,
             "output": 141291,
@@ -4223,9 +4215,6 @@
           },
           {
             "model": "ERNIE-5.5-Flash-Preview",
-            "raw_models": [
-              "ERNIE-5.5-Flash-Preview"
-            ],
             "requests": 210,
             "input": 517132,
             "output": 77276,
@@ -4235,9 +4224,6 @@
           },
           {
             "model": "deepseek-v4.1-flash-1017",
-            "raw_models": [
-              "DeepSeek-V4.1-Flash"
-            ],
             "requests": 43,
             "input": 210948,
             "output": 42619,
@@ -4247,9 +4233,6 @@
           },
           {
             "model": "claude-sonnet-5.5",
-            "raw_models": [
-              "Claude Sonnet 5.5"
-            ],
             "requests": 4,
             "input": 2141054,
             "output": 31000,
@@ -4266,9 +4249,6 @@
         "models": [
           {
             "model": "claude-opus-5-5",
-            "raw_models": [
-              "Opus 5.5"
-            ],
             "requests": 952,
             "input": 470447620,
             "output": 668833,
@@ -4278,9 +4258,6 @@
           },
           {
             "model": "ERNIE-5.5-Flash-Preview",
-            "raw_models": [
-              "ERNIE-5.5-Flash-Preview"
-            ],
             "requests": 121,
             "input": 235483,
             "output": 42320,
@@ -4290,9 +4267,6 @@
           },
           {
             "model": "claude-sonnet-5.5",
-            "raw_models": [
-              "Claude Sonnet 5.5"
-            ],
             "requests": 3,
             "input": 1788838,
             "output": 11275,
@@ -4302,9 +4276,6 @@
           },
           {
             "model": "deepseek-v4.1-flash-1017",
-            "raw_models": [
-              "DeepSeek-V4.1-Flash"
-            ],
             "requests": 10,
             "input": 32575,
             "output": 10673,
@@ -4321,9 +4292,6 @@
         "models": [
           {
             "model": "claude-opus-5-5",
-            "raw_models": [
-              "Opus 5.5"
-            ],
             "requests": 897,
             "input": 372145943,
             "output": 736589,
@@ -4333,9 +4301,6 @@
           },
           {
             "model": "gpt-6.2-astra",
-            "raw_models": [
-              "gpt-6.2-astra"
-            ],
             "requests": 286,
             "input": 1513278,
             "output": 159700,
@@ -4345,9 +4310,6 @@
           },
           {
             "model": "ERNIE-5.5-Flash-Preview",
-            "raw_models": [
-              "ERNIE-5.5-Flash-Preview"
-            ],
             "requests": 455,
             "input": 665677,
             "output": 139429,
@@ -4357,9 +4319,6 @@
           },
           {
             "model": "claude-sonnet-5.5",
-            "raw_models": [
-              "Claude Sonnet 5.5"
-            ],
             "requests": 8,
             "input": 4589864,
             "output": 46683,
@@ -4369,9 +4328,6 @@
           },
           {
             "model": "deepseek-v4.1-flash-1017",
-            "raw_models": [
-              "DeepSeek-V4.1-Flash"
-            ],
             "requests": 21,
             "input": 234191,
             "output": 21557,
@@ -4381,9 +4337,6 @@
           },
           {
             "model": "claude-fable-5-2",
-            "raw_models": [
-              "Fable 5.2 尝鲜"
-            ],
             "requests": 5,
             "input": 128696,
             "output": 306,
@@ -4393,9 +4346,6 @@
           },
           {
             "model": "gpt-6.2-sol",
-            "raw_models": [
-              "gpt-6.2-sol"
-            ],
             "requests": 4,
             "input": 38848,
             "output": 88,
@@ -4412,9 +4362,6 @@
         "models": [
           {
             "model": "claude-opus-5-5",
-            "raw_models": [
-              "Opus 5.5"
-            ],
             "requests": 310,
             "input": 134547848,
             "output": 281281,
@@ -4424,9 +4371,6 @@
           },
           {
             "model": "gpt-6.2-astra",
-            "raw_models": [
-              "gpt-6.2-astra"
-            ],
             "requests": 190,
             "input": 1824056,
             "output": 67629,
@@ -4436,9 +4380,6 @@
           },
           {
             "model": "claude-sonnet-5.5",
-            "raw_models": [
-              "Claude Sonnet 5.5"
-            ],
             "requests": 2,
             "input": 1221424,
             "output": 13329,
@@ -4522,9 +4463,6 @@
         "models": [
           {
             "model": "claude-opus-5-5",
-            "raw_models": [
-              "Opus 5.5"
-            ],
             "requests": 311,
             "input": 154687042,
             "output": 280727,
@@ -4534,9 +4472,6 @@
           },
           {
             "model": "claude-sonnet-5.5",
-            "raw_models": [
-              "Claude Sonnet 5.5"
-            ],
             "requests": 2,
             "input": 1189451,
             "output": 17199,
@@ -4546,9 +4481,6 @@
           },
           {
             "model": "gpt-6.2-astra",
-            "raw_models": [
-              "gpt-6.2-astra"
-            ],
             "requests": 1,
             "input": 284261,
             "output": 1960,
@@ -4558,9 +4490,6 @@
           },
           {
             "model": "deepseek-v4.1-flash-1017",
-            "raw_models": [
-              "DeepSeek-V4.1-Flash"
-            ],
             "requests": 1,
             "input": 7696,
             "output": 60,
@@ -4577,9 +4506,6 @@
         "models": [
           {
             "model": "deepseek-v4.1-flash-1017",
-            "raw_models": [
-              "DeepSeek-V4.1-Flash"
-            ],
             "requests": 178,
             "input": 654004,
             "output": 127419,
@@ -4596,9 +4522,6 @@
         "models": [
           {
             "model": "claude-opus-5-5",
-            "raw_models": [
-              "Opus 5.5"
-            ],
             "requests": 2846,
             "input": 1176702798,
             "output": 2503258,
@@ -4608,9 +4531,6 @@
           },
           {
             "model": "ERNIE-5.5-Flash-Preview",
-            "raw_models": [
-              "ERNIE-5.5-Flash-Preview"
-            ],
             "requests": 372,
             "input": 2002699,
             "output": 185686,
@@ -4620,9 +4540,6 @@
           },
           {
             "model": "claude-sonnet-5.5",
-            "raw_models": [
-              "Claude Sonnet 5.5"
-            ],
             "requests": 17,
             "input": 8892565,
             "output": 158046,
@@ -4632,9 +4549,6 @@
           },
           {
             "model": "deepseek-v4.1-flash-1017",
-            "raw_models": [
-              "DeepSeek-V4.1-Flash"
-            ],
             "requests": 40,
             "input": 612725,
             "output": 52570,
@@ -4718,9 +4632,6 @@
         "models": [
           {
             "model": "claude-opus-5-5",
-            "raw_models": [
-              "Opus 5.5"
-            ],
             "requests": 1406,
             "input": 600219247,
             "output": 1156278,
@@ -4730,9 +4641,6 @@
           },
           {
             "model": "Gemini 4 Hydrogen",
-            "raw_models": [
-              "Gemini 4 Hydrogen"
-            ],
             "requests": 101,
             "input": 1087787,
             "output": 34859,
@@ -4742,9 +4650,6 @@
           },
           {
             "model": "Gemini 4 Neon",
-            "raw_models": [
-              "Gemini 4 Neon"
-            ],
             "requests": 59,
             "input": 1853306,
             "output": 16145,
@@ -4754,9 +4659,6 @@
           },
           {
             "model": "Gemini 4 Carbon",
-            "raw_models": [
-              "Gemini 4 Carbon"
-            ],
             "requests": 24,
             "input": 1391180,
             "output": 17998,
@@ -4766,9 +4668,6 @@
           },
           {
             "model": "deepseek-v4.1-flash-1017",
-            "raw_models": [
-              "DeepSeek-V4.1-Flash"
-            ],
             "requests": 105,
             "input": 338769,
             "output": 79060,
@@ -4778,9 +4677,6 @@
           },
           {
             "model": "ERNIE-5.5-Flash-Preview",
-            "raw_models": [
-              "ERNIE-5.5-Flash-Preview"
-            ],
             "requests": 49,
             "input": 279703,
             "output": 13054,
@@ -4790,9 +4686,6 @@
           },
           {
             "model": "gpt-6.2-astra",
-            "raw_models": [
-              "gpt-6.2-astra"
-            ],
             "requests": 7,
             "input": 21,
             "output": 12800,
@@ -4802,9 +4695,6 @@
           },
           {
             "model": "claude-sonnet-5.5",
-            "raw_models": [
-              "Claude Sonnet 5.5"
-            ],
             "requests": 1,
             "input": 578543,
             "output": 4099,
@@ -4821,9 +4711,6 @@
         "models": [
           {
             "model": "deepseek-v4.1-flash-1017",
-            "raw_models": [
-              "DeepSeek-V4.1-Flash"
-            ],
             "requests": 27,
             "input": 71654,
             "output": 10637,
@@ -4833,9 +4720,6 @@
           },
           {
             "model": "ERNIE-5.5-Flash-Preview",
-            "raw_models": [
-              "ERNIE-5.5-Flash-Preview"
-            ],
             "requests": 35,
             "input": 44020,
             "output": 5369,
@@ -4852,9 +4736,6 @@
         "models": [
           {
             "model": "Gemini 4 Neon",
-            "raw_models": [
-              "Gemini 4 Neon"
-            ],
             "requests": 643,
             "input": 236048268,
             "output": 496696,
@@ -4864,9 +4745,6 @@
           },
           {
             "model": "claude-opus-5-5",
-            "raw_models": [
-              "Opus 5.5"
-            ],
             "requests": 162,
             "input": 52939443,
             "output": 245195,
@@ -4876,9 +4754,6 @@
           },
           {
             "model": "deepseek-v4.1-flash-1017",
-            "raw_models": [
-              "DeepSeek-V4.1-Flash"
-            ],
             "requests": 365,
             "input": 998446,
             "output": 331599,
@@ -4888,9 +4763,6 @@
           },
           {
             "model": "ERNIE-5.5-Flash-Preview",
-            "raw_models": [
-              "ERNIE-5.5-Flash-Preview"
-            ],
             "requests": 64,
             "input": 416969,
             "output": 28798,
@@ -4907,9 +4779,6 @@
         "models": [
           {
             "model": "ERNIE-5.5-Flash-Preview",
-            "raw_models": [
-              "ERNIE-5.5-Flash-Preview"
-            ],
             "requests": 6072,
             "input": 12975141,
             "output": 1885040,
@@ -4919,9 +4788,6 @@
           },
           {
             "model": "deepseek-v4.1-flash-1017",
-            "raw_models": [
-              "DeepSeek-V4.1-Flash"
-            ],
             "requests": 320,
             "input": 3523369,
             "output": 157249,
@@ -4931,9 +4797,6 @@
           },
           {
             "model": "Gemini 4 Neon",
-            "raw_models": [
-              "Gemini 4 Neon"
-            ],
             "requests": 274,
             "input": 84624576,
             "output": 269054,
@@ -4943,9 +4806,6 @@
           },
           {
             "model": "claude-opus-5-5",
-            "raw_models": [
-              "Opus 5.5"
-            ],
             "requests": 324,
             "input": 25810816,
             "output": 302624,
@@ -4955,9 +4815,6 @@
           },
           {
             "model": "gpt-6.2-sol",
-            "raw_models": [
-              "gpt-6.2-sol"
-            ],
             "requests": 94,
             "input": 374212,
             "output": 127859,
@@ -4967,9 +4824,6 @@
           },
           {
             "model": "MiniMax-M4",
-            "raw_models": [
-              "MiniMax-M4"
-            ],
             "requests": 61,
             "input": 882412,
             "output": 43434,
@@ -4986,9 +4840,6 @@
         "models": [
           {
             "model": "MiniMax-M4",
-            "raw_models": [
-              "MiniMax-M4"
-            ],
             "requests": 409,
             "input": 766882,
             "output": 297465,
@@ -4998,9 +4849,6 @@
           },
           {
             "model": "deepseek-v4.1-flash-1017",
-            "raw_models": [
-              "DeepSeek-V4.1-Flash"
-            ],
             "requests": 98,
             "input": 704339,
             "output": 91054,
@@ -5010,9 +4858,6 @@
           },
           {
             "model": "gpt-6.3-astra",
-            "raw_models": [
-              "gpt-6.3-astra"
-            ],
             "requests": 22,
             "input": 278670,
             "output": 33080,
@@ -5022,9 +4867,6 @@
           },
           {
             "model": "gpt-6.2-sol",
-            "raw_models": [
-              "gpt-6.2-sol"
-            ],
             "requests": 18,
             "input": 104268,
             "output": 1894,
@@ -5243,14 +5085,11 @@
       },
       {
         "date": "2026-12-18",
-        "requests": 1771,
-        "tokens": 299087691,
+        "requests": 1785,
+        "tokens": 299222943,
         "models": [
           {
             "model": "claude-opus-5-5",
-            "raw_models": [
-              "Opus 5.5"
-            ],
             "requests": 927,
             "input": 79066226,
             "output": 498924,
@@ -5260,9 +5099,6 @@
           },
           {
             "model": "gpt-6.2-sol",
-            "raw_models": [
-              "gpt-6.2-sol"
-            ],
             "requests": 546,
             "input": 13324833,
             "output": 519535,
@@ -5272,9 +5108,6 @@
           },
           {
             "model": "gpt-6.3-astra",
-            "raw_models": [
-              "gpt-6.3-astra"
-            ],
             "requests": 96,
             "input": 4116955,
             "output": 90903,
@@ -5284,21 +5117,15 @@
           },
           {
             "model": "DeepSeek-V4.1-Flash-1214",
-            "raw_models": [
-              "DeepSeek-V4.1-Flash-1214"
-            ],
-            "requests": 194,
-            "input": 2639322,
-            "output": 173997,
-            "cache_read": 32197888,
+            "requests": 208,
+            "input": 2753309,
+            "output": 177470,
+            "cache_read": 32215680,
             "cache_write": 0,
-            "tokens": 35011207
+            "tokens": 35146459
           },
           {
             "model": "MiniMax-M4",
-            "raw_models": [
-              "MiniMax-M4"
-            ],
             "requests": 8,
             "input": 2082,
             "output": 3564,
