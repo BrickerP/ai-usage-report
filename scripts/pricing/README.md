@@ -1,6 +1,6 @@
 # Append-only pricing ledger
 
-Prices are checked-in facts, not scraped at render time. No model or network call is used to load, update or audit them.
+Prices are checked-in facts validated, resolved, and audited by the Lean 4 verified core (`lean/LedgerCore/Pricing.lean` → `ledger-core`), not scraped at render time. No model or network call is used to load, update or audit them.
 
 ## Files
 

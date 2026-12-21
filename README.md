@@ -34,16 +34,24 @@ Source facts and derived read models are strictly separated:
 - **Append-only pricing ledger (`scripts/pricing/data/*.jsonl`)** — effective-dated
   official USD rates, verified aliases, unresolved allowlist, and gateway alias
   mappings (`gateway_aliases.json`).
+- **Verified Lean 4 Core (`lean/` → `ledger-core`)** — pure-stdlib Lean 4
+  executable (zero Mathlib) that owns pricing ledger validation/resolution,
+  deterministic reduction (`data/**` → `docs/usage.json`), and pricing audits
+  using exact base-10 decimal arithmetic. The same compiled source proves 21
+  accounting and immutability theorems (`LedgerCore/Theorems.lean`) enforced at
+  build time by a zero-`sorry`, standard-axioms-only gate
+  (`LedgerCore/AxiomCheck.lean`).
 - **Deterministic build output (`docs/**`, never committed)** — `npm run build`
-  (`python3 scripts/collect.py build --fail-on-pricing-alert`) reduces `data/**`
-  + `scripts/pricing/data/**` into `docs/usage.json`, `docs/index.html`,
-  `docs/favicon.svg`, and `docs/ai-usage-card-{light,dark}.svg`. GitHub Actions
-  verifies determinism, runs all collector/frontend/Playwright tests on
-  `ubuntu-24.04`, and deploys `docs/` to GitHub Pages on every push to `main`.
+  (`python3 scripts/collect.py build --fail-on-pricing-alert`) invokes the
+  verified `ledger-core` binary to emit `docs/usage.json`, renders
+  `docs/index.html`, `docs/favicon.svg`, and `docs/ai-usage-card-{light,dark}.svg`.
+  GitHub Actions compiles & proves `lean-core`, verifies byte-for-byte
+  determinism, runs all collector/frontend/Playwright tests on `ubuntu-24.04`,
+  and deploys `docs/` to GitHub Pages on every push to `main`.
 
 Because no two writers ever touch the same file, contributor and coordinator
 pushes rebase cleanly without merge conflicts, and contributor Macs need only
-Python 3 (no Node.js, no browser, no card generation).
+Python 3 (no Lean 4, no Node.js, no browser, no card generation).
 
 ## Collect and publish
 
@@ -58,6 +66,9 @@ npm run collect:local
 
 # Refresh account ledgers (coordinator only)
 npm run collect:accounts
+
+# Build Lean 4 verified core (requires elan / Lean 4)
+npm run build:core
 
 # Build docs/ locally and preview
 npm run dev
@@ -121,7 +132,8 @@ See [scripts/pricing/README.md](scripts/pricing/README.md) for ledger rules and
 |------|------|
 | `data/machines/<id>.json` | Per-Mac Codex + Antigravity + isolated `external.{opencode,dsh,backfill}` source ledger |
 | `data/accounts/{oneapi,cursor,claude-legacy}.json` | Account-level source ledgers (coordinator-owned or immutable) |
-| `scripts/ledger/` | Core Python package (`common`, `models`, `pricing`, `store`, `reducer`, `site`, `sources/*`) |
+| `lean/` | Pure-stdlib Lean 4 verified core (`LedgerCore/{Exact,Date,Sha256,JsonStrict,Models,Pricing,Merge,Reducer,Theorems,AxiomCheck}.lean` → `ledger-core` binary) |
+| `scripts/ledger/` | Python collectors & thin wrappers (`core_bin`, `pricing`, `reducer`, `store`, `site`, `sources/*`) |
 | `scripts/collect.py` | Unified CLI (`local`, `accounts`, `build`) |
 | `scripts/prices.py` | Append-only pricing ledger CLI & coverage audit |
 | `scripts/price_watch.py` | Deterministic official pricing page watcher |
