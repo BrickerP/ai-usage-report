@@ -11,11 +11,8 @@ permissions:
 
 jobs:
   collector:
-    # macOS is required: tests/test_daily_reconciliation.py exercises
-    # scripts/launchd-run, which depends on /usr/bin/shlock (absent on Linux),
-    # and macOS-specific publish/git behavior; 7 tests fail on Linux.
-    runs-on: macos-latest
-    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     env:
       GIT_AUTHOR_NAME: CI
       GIT_AUTHOR_EMAIL: ci@users.noreply.github.com
@@ -33,16 +30,20 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Run collector tests
+      - name: Validate pricing ledger and usage coverage
+        run: |
+          python scripts/prices.py validate
+          python scripts/prices.py check-usage data --fail-on-alert
+
+      - name: Run Python test suite
         run: python -m unittest discover -s tests -p 'test_*.py' -v
 
       - name: Run publisher and Git recovery tests
         run: bash tests/test_publish_git_recovery.sh
 
   frontend:
-    # Frontend consumes the checked-in ledger; both independent gates must pass
-    # before deployment, without delaying compiler feedback on collector tests.
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     concurrency:
       group: ci-frontend-${{ github.ref }}
       cancel-in-progress: true
@@ -72,6 +73,14 @@ jobs:
         id: build
         if: ${{ !cancelled() && steps.dependencies.conclusion == 'success' }}
         run: npm run build
+
+      - name: Verify deterministic reducer output
+        if: ${{ !cancelled() && steps.build.conclusion == 'success' }}
+        run: |
+          python3 scripts/collect.py build --docs-dir /tmp/docs-determinism --fail-on-pricing-alert
+          cmp docs/usage.json /tmp/docs-determinism/usage.json
+          cmp docs/ai-usage-card-light.svg /tmp/docs-determinism/ai-usage-card-light.svg
+          cmp docs/ai-usage-card-dark.svg /tmp/docs-determinism/ai-usage-card-dark.svg
 
       - name: Record build identity
         if: ${{ !cancelled() && steps.build.conclusion == 'success' }}

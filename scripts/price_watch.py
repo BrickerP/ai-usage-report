@@ -18,17 +18,25 @@ import re
 import subprocess
 import sys
 import time
-import urllib.request
 from pathlib import Path
 from typing import Any
 
-from pricing_ledger import (
-    DEFAULT_DATA_DIR, RATE_KEYS, RATES_FILE, PricingLedgerError, append_rate,
-    canonical_json, load_catalog, normalize_rates, utc_now_timestamp, utc_today,
+from ledger.common import DATA_DIR as REPO_DATA_DIR
+from ledger.common import REPO_ROOT
+from ledger.pricing import (
+    DEFAULT_DATA_DIR,
+    RATE_KEYS,
+    RATES_FILE,
+    PricingLedgerError,
+    append_rate,
+    canonical_json,
+    load_catalog,
+    normalize_rates,
+    utc_now_timestamp,
+    utc_today,
 )
+from ledger.reducer import reduce_ledger
 
-SCRIPTS_DIR = Path(__file__).resolve().parent
-REPO_ROOT = SCRIPTS_DIR.parent
 OPENAI_URL = "https://developers.openai.com/api/docs/pricing.md"
 ANTHROPIC_URL = "https://platform.claude.com/docs/en/about-claude/pricing.md"
 SOURCES = {"openai": OPENAI_URL, "anthropic": ANTHROPIC_URL}
@@ -39,7 +47,8 @@ def fetch_text(url: str, timeout: float = 30.0) -> str:
     # may get its connection closed by the docs CDN in this environment.
     completed = subprocess.run(
         ["/usr/bin/curl", "-L", "--fail", "--silent", "--show-error", "--max-time", str(timeout), url],
-        capture_output=True, timeout=timeout + 5,
+        capture_output=True,
+        timeout=timeout + 5,
     )
     if completed.returncode != 0:
         error = completed.stderr.decode("utf-8", "replace").strip()
@@ -113,7 +122,9 @@ def parse_openai(text: str) -> dict[str, dict[str, Any]]:
                     rates[key] = value
             if "input" in rates and "output" in rates:
                 parsed[raw_model] = {
-                    "provider": "openai", "raw_model": raw_model, "rates_per_million": rates,
+                    "provider": "openai",
+                    "raw_model": raw_model,
+                    "rates_per_million": rates,
                     "basis": "standard-short-context" if short_mode else "standard-text",
                     "source_url": OPENAI_URL,
                 }
@@ -174,11 +185,16 @@ def parse_anthropic(text: str) -> dict[str, dict[str, Any]]:
                 if value is not None:
                     rates[key] = value
             if "input" in rates and "output" in rates:
-                parsed.setdefault(raw_model, {
-                    "provider": "anthropic", "raw_model": raw_model, "rates_per_million": rates,
-                    "basis": "standard-first-party-short-context-5m-cache",
-                    "source_url": ANTHROPIC_URL,
-                })
+                parsed.setdefault(
+                    raw_model,
+                    {
+                        "provider": "anthropic",
+                        "raw_model": raw_model,
+                        "rates_per_million": rates,
+                        "basis": "standard-first-party-short-context-5m-cache",
+                        "source_url": ANTHROPIC_URL,
+                    },
+                )
         break
     if not parsed:
         raise PricingLedgerError("Anthropic pricing markdown: Model pricing table not parsed")
@@ -192,7 +208,6 @@ def parse_official(pages: dict[str, str]) -> dict[str, dict[str, Any]]:
             continue
         for raw, observation in parser(pages[provider]).items():
             if raw in parsed and parsed[raw]["provider"] != provider:
-                # Different providers should never share a raw canonical ID; keep both out of automation.
                 parsed[raw] = {**parsed[raw], "ambiguous": True}
             else:
                 parsed[raw] = observation
@@ -200,7 +215,7 @@ def parse_official(pages: dict[str, str]) -> dict[str, dict[str, Any]]:
 
 
 def usage_targets(catalog: Any, usage: dict[str, Any] | None) -> tuple[set[str], dict[str, str]]:
-    """Unpriced token-bearing models in the published usage plus their first usage date."""
+    """Unpriced token-bearing models in the ledger plus their first usage date."""
     earliest: dict[str, str] = {}
     unpriced: set[str] = set()
     if not isinstance(usage, dict):
@@ -222,7 +237,12 @@ def usage_targets(catalog: Any, usage: dict[str, Any] | None) -> tuple[set[str],
     return unpriced, earliest
 
 
-def plan_updates(catalog: Any, observations: dict[str, dict[str, Any]], usage: dict[str, Any] | None, as_of: str) -> dict[str, Any]:
+def plan_updates(
+    catalog: Any,
+    observations: dict[str, dict[str, Any]],
+    usage: dict[str, Any] | None,
+    as_of: str,
+) -> dict[str, Any]:
     direct = set(catalog.direct_models)
     unpriced, earliest = usage_targets(catalog, usage)
     watched = direct | unpriced
@@ -242,7 +262,6 @@ def plan_updates(catalog: Any, observations: dict[str, dict[str, Any]], usage: d
     attention: list[dict[str, Any]] = []
     for target in sorted(grouped):
         entries = grouped[target]
-        # Merge repeated observations (e.g. Claude Opus 4.8 alias and Opus 5 canonical).
         signatures = {canonical_json(entry["rates_per_million"]) for _, entry in entries}
         if len(signatures) > 1:
             attention.append({"model": target, "reason": "ambiguous_official_rows", "rows": [raw for raw, _ in entries]})
@@ -270,7 +289,6 @@ def plan_updates(catalog: Any, observations: dict[str, dict[str, Any]], usage: d
             unchanged.append(target)
             continue
         if not differences and event is None:
-            # Should have been caught by resolve; defensive only.
             differences = {"*": {"old": None, "new": "no_rate"}}
         candidate = dict(current_rates)
         candidate.update(observed)
@@ -280,21 +298,27 @@ def plan_updates(catalog: Any, observations: dict[str, dict[str, Any]], usage: d
             attention.append({"model": target, "reason": "incomplete_official_rate", "detail": str(exc), "observed": observed})
             continue
         if future and status_action == "update":
-            # Do not insert a past-dated normal rate ahead of an already scheduled future change.
             if any(item["rates"] == normalized for item in future):
                 unchanged.append(target)
                 continue
             attention.append({"model": target, "reason": "future_rate_already_scheduled", "future_from": future[0]["effective_from"]})
             continue
         changes.append({
-            "model": target, "raw_model": raw, "action": status_action,
-            "effective_from": effective_from, "recorded_at": utc_now_timestamp(),
+            "model": target,
+            "raw_model": raw,
+            "action": status_action,
+            "effective_from": effective_from,
+            "recorded_at": utc_now_timestamp(),
             "previous_effective_from": event["effective_from"] if event else None,
-            "differences": differences, "rates_per_million": normalized,
-            "source_url": observation["source_url"], "basis": observation["basis"],
+            "differences": differences,
+            "rates_per_million": normalized,
+            "source_url": observation["source_url"],
+            "basis": observation["basis"],
         })
     return {
-        "changes": changes, "unchanged": unchanged, "attention": attention,
+        "changes": changes,
+        "unchanged": unchanged,
+        "attention": attention,
         "unlistedPricedModels": sorted(direct - grouped.keys()),
         "ignoredOfficialModels": sorted(ignored),
     }
@@ -317,7 +341,14 @@ def publish_changes(repo: Path, data_dir: Path, as_of: str) -> dict[str, Any]:
     if branch != "main":
         raise PricingLedgerError(f"price watcher refuses to publish from branch {branch!r}; expected main")
     _git(repo, "add", "--", rel)
-    commit = _git(repo, "commit", "-m", f"Update official model prices {as_of}", "-m", "Appended by scripts/price_watch.py from official standard pricing pages; prior rate facts remain unchanged.")
+    commit = _git(
+        repo,
+        "commit",
+        "-m",
+        f"Update official model prices {as_of}",
+        "-m",
+        "Appended by scripts/price_watch.py from official standard pricing pages; prior rate facts remain unchanged.",
+    )
     if commit.returncode != 0:
         raise PricingLedgerError(f"price watcher commit failed: {commit.stderr.strip() or commit.stdout.strip()}")
     last_error = ""
@@ -326,22 +357,44 @@ def publish_changes(repo: Path, data_dir: Path, as_of: str) -> dict[str, Any]:
         if pull.returncode == 0:
             push = _git(repo, "push", "origin", "HEAD:main", timeout=120)
             if push.returncode == 0:
-                return {"committed": True, "pushed": True, "commit": _git(repo, "rev-parse", "--short", "HEAD").stdout.strip(), "attempt": attempt}
+                return {
+                    "committed": True,
+                    "pushed": True,
+                    "commit": _git(repo, "rev-parse", "--short", "HEAD").stdout.strip(),
+                    "attempt": attempt,
+                }
             last_error = push.stderr.strip() or push.stdout.strip()
         else:
             last_error = pull.stderr.strip() or pull.stdout.strip()
-            abort = _git(repo, "rebase", "--abort")
-            # Abort only if a rebase actually started; a dirty-worktree refusal is already aborted.
-            _ = abort
+            _git(repo, "rebase", "--abort")
         if attempt < 3:
             time.sleep(2 * attempt)
     raise PricingLedgerError(f"price watcher committed locally but publish failed: {last_error[:400]}")
 
 
+def _load_usage_for_watch(usage_arg: str | None, repo_root: Path, pricing_dir: Path) -> dict[str, Any] | None:
+    if usage_arg:
+        target = Path(usage_arg).expanduser()
+        if target.is_dir():
+            public_ledger, _audit = reduce_ledger(target, pricing_dir)
+            return public_ledger
+        if target.is_file():
+            try:
+                return json.loads(target.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                raise PricingLedgerError(f"cannot read usage for unpriced targets: {exc}") from exc
+        return None
+    default_source = repo_root / "data"
+    if default_source.is_dir():
+        public_ledger, _audit = reduce_ledger(default_source, pricing_dir)
+        return public_ledger
+    return None
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--data-dir", default=os.environ.get("AI_USAGE_PRICING_DIR", str(DEFAULT_DATA_DIR)))
-    parser.add_argument("--usage", default=str(REPO_ROOT / "public" / "usage.json"))
+    parser.add_argument("--usage", default=None, help="optional path to data/ directory or built usage.json (defaults to <repo-root>/data)")
     parser.add_argument("--as-of", help="effective date for detected changes; defaults to today UTC")
     parser.add_argument("--apply", action="store_true", help="append clear additions/updates (default is report only)")
     parser.add_argument("--publish", action="store_true", help="with --apply, commit and push only rates.jsonl from main")
@@ -350,6 +403,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         as_of = dt.date.fromisoformat(args.as_of).isoformat() if args.as_of else utc_today()
+        repo_root = Path(args.repo_root).expanduser()
+        pricing_dir = Path(args.data_dir).expanduser()
         pages: dict[str, str] = {}
         for provider, url in SOURCES.items():
             if args.fixture_dir:
@@ -357,37 +412,47 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 pages[provider] = fetch_text(url)
         observations = parse_official(pages)
-        catalog = load_catalog(args.data_dir)
-        usage = None
-        usage_path = Path(args.usage)
-        if usage_path.is_file():
-            try:
-                usage = json.loads(usage_path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError) as exc:
-                raise PricingLedgerError(f"cannot read usage for unpriced targets: {exc}") from exc
+        catalog = load_catalog(pricing_dir)
+        usage = _load_usage_for_watch(args.usage, repo_root, pricing_dir)
         plan = plan_updates(catalog, observations, usage, as_of)
         applied: list[dict[str, Any]] = []
         if args.apply:
             for change in plan["changes"]:
                 result = append_rate(
-                    args.data_dir, change["model"], change["rates_per_million"],
-                    effective_from=change["effective_from"], recorded_at=change["recorded_at"],
-                    source_url=change["source_url"], reason=f"automatic official price watcher ({change['basis']})",
+                    pricing_dir,
+                    change["model"],
+                    change["rates_per_million"],
+                    effective_from=change["effective_from"],
+                    recorded_at=change["recorded_at"],
+                    source_url=change["source_url"],
+                    reason=f"automatic official price watcher ({change['basis']})",
                 )
-                applied.append({"model": change["model"], "status": result["status"], "effective_from": change["effective_from"], "differences": change["differences"], "rule_id": result["event"]["rule_id"]})
+                applied.append({
+                    "model": change["model"],
+                    "status": result["status"],
+                    "effective_from": change["effective_from"],
+                    "differences": change["differences"],
+                    "rule_id": result["event"]["rule_id"],
+                })
         updated = bool(applied and any(item["status"] == "appended" for item in applied))
         publication = None
         if updated and args.publish:
-            publication = publish_changes(Path(args.repo_root), Path(args.data_dir), as_of)
+            publication = publish_changes(repo_root, pricing_dir, as_of)
         report = {
-            "schema": "price-watch.v1", "checkedAt": utc_now_timestamp(), "asOf": as_of,
+            "schema": "price-watch.v1",
+            "checkedAt": utc_now_timestamp(),
+            "asOf": as_of,
             "mode": "apply" if args.apply else "dry-run",
             "status": "updated" if updated else ("attention" if plan["attention"] else "unchanged"),
             "sources": {provider: url for provider, url in SOURCES.items()},
             "catalogVersion": catalog.version,
-            "changes": plan["changes"], "applied": applied, "unchanged": plan["unchanged"],
-            "attention": plan["attention"], "unlistedPricedModels": plan["unlistedPricedModels"],
-            "ignoredOfficialModels": plan["ignoredOfficialModels"], "publication": publication,
+            "changes": plan["changes"],
+            "applied": applied,
+            "unchanged": plan["unchanged"],
+            "attention": plan["attention"],
+            "unlistedPricedModels": plan["unlistedPricedModels"],
+            "ignoredOfficialModels": plan["ignoredOfficialModels"],
+            "publication": publication,
         }
         print(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True))
         return 0

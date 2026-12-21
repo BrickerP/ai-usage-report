@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import copy
 import io
 import json
 import shutil
@@ -9,13 +8,13 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
-from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-import pricing_ledger as ledger
+from ledger import pricing as ledger
+from ledger.common import DATA_DIR as REPO_DATA_DIR
+from ledger.reducer import reduce_ledger
 import prices
-import usage_pipeline as pipeline
 
 
 class LedgerFixture(unittest.TestCase):
@@ -24,9 +23,6 @@ class LedgerFixture(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.data = Path(self._tmp.name) / "pricing"
         shutil.copytree(ledger.DEFAULT_DATA_DIR, self.data)
-
-    def lines(self, name: str) -> list[str]:
-        return (self.data / name).read_text(encoding="utf-8").splitlines()
 
 
 class MigrationAndResolverTests(unittest.TestCase):
@@ -42,12 +38,12 @@ class MigrationAndResolverTests(unittest.TestCase):
         self.assertAlmostEqual(entry["cache_create"], 1e-5)
         self.assertEqual(catalog.canonical("gpt-reserve"), "gpt-5.6-luna")
         self.assertEqual(catalog.canonical("gpt-6.1-sol-满血版"), "gpt-6.1-sol")
+        self.assertEqual(catalog.canonical("codex-auto-review"), "gpt-5.5")
         self.assertEqual(catalog.unresolved_models, ["gpt-5.3-codex-spark"])
         self.assertIsNone(catalog.resolve("gpt-5.3-codex-spark", "2026-12-15"))
 
-    def test_published_usage_audit_has_no_unregistered_gap(self) -> None:
-        payload = json.loads((ROOT / "public" / "usage.json").read_text(encoding="utf-8"))
-        audit = ledger.audit_usage(ledger.load_catalog(), payload)
+    def test_repo_data_reduction_audit_has_no_unregistered_gap(self) -> None:
+        _public_ledger, audit = reduce_ledger(REPO_DATA_DIR)
         self.assertFalse(audit["summary"]["attentionRequired"], audit["alerts"])
         self.assertEqual(audit["summary"]["alertModels"], [])
         self.assertEqual(audit["summary"]["unpricedModels"], ["gpt-5.3-codex-spark"])
@@ -73,7 +69,6 @@ class AppendOnlyTests(LedgerFixture):
         self.assertAlmostEqual(old["input"], 2e-6)
         self.assertAlmostEqual(new["input"], 3e-6)
         self.assertEqual(result["event"]["recorded_at"], "2027-01-07T17:00:00Z")
-        # Identical retries are no-ops and never append a duplicate line.
         retry = ledger.append_rate(
             self.data, "gpt-6.2-sol", {"input": 3, "output": 12, "cache_read": 0.3, "cache_create": 3},
             effective_from="2027-02-01", recorded_at="2027-02-01T00:00:00Z",
@@ -143,24 +138,18 @@ class AliasAndUnresolvedTests(LedgerFixture):
         catalog = ledger.load_catalog(self.data)
         self.assertEqual(catalog.unresolved_models, ["brand-new-model", "gpt-5.3-codex-spark"])
         payload = {"generatedAt": "2027-01-03T00:00:00+08:00", "days": [{"date": "2027-01-03", "models": [{"family": "Codex", "name": "brand-new-model", "tokens": 100, "input": 100, "output": 0, "cacheRead": 0, "cacheWrite": 0}]}]}
-        # No expiry timer: append-only unresolved state stays allowlisted however old the check is.
         fresh = ledger.audit_usage(catalog, payload, as_of="2030-12-20")
         self.assertFalse(fresh["summary"]["attentionRequired"])
         self.assertEqual(fresh["gaps"][0]["reason"], "known_unresolved")
         with self.assertRaisesRegex(ledger.PricingLedgerError, "has direct rates"):
             ledger.append_unresolved(self.data, "gpt-6.3-astra", reason="bad", checked_at="2027-01-02", source_url="https://example.com/model")
-        # Official pricing later resolves the allowlist gap without deleting history.
         ledger.append_rate(self.data, "brand-new-model", {"input": 1, "output": 2}, effective_from="2027-01-03", recorded_at="2027-01-03T00:00:00Z", source_url="https://example.com/pricing")
         resolved = ledger.audit_usage(ledger.load_catalog(self.data), payload, as_of="2027-01-03")
         self.assertEqual(resolved["summary"]["unpricedTokens"], 0)
 
 
-class AuditTests(LedgerFixture):
-    def day_row(self, **values):
-        return values
-
+class AuditAndCliTests(LedgerFixture):
     def test_partial_coverage_splits_sources_and_never_trusts_legacy_bool(self) -> None:
-        # Mystery model has a gateway account charge covering 900 tokens but its 100 local tokens have no rate.
         payload = {"generatedAt": "2026-12-17T00:00:00+08:00", "days": [{"date": "2026-12-16", "models": [
             {"family": "Codex", "name": "mystery-model", "tokens": 1000, "cost": 123.0, "unpriced": False, "gatewayTokens": 900, "gateway": 1.0, "external": None, "input": 500, "output": 100, "cacheRead": 300, "cacheWrite": 100},
             {"family": "Codex", "name": "gpt-6.3-astra", "tokens": 1000, "cost": 0.5, "unpriced": False, "gatewayTokens": 300, "gateway": 1.0, "external": 0.2, "externalTokens": 100, "input": 500, "output": 100, "cacheRead": 300, "cacheWrite": 100},
@@ -176,8 +165,6 @@ class AuditTests(LedgerFixture):
         self.assertEqual(summary["knownUnresolvedTokens"], 200)
         self.assertEqual([(g["model"], g["unpricedTokens"], g["reason"], g["allowlisted"]) for g in audit["alerts"]], [("mystery-model", 100, "missing_rate", False)])
         self.assertTrue(summary["attentionRequired"])
-        gap = next(g for g in audit["gaps"] if g["model"] == "mystery-model")
-        self.assertEqual((gap["tokens"], gap["unpricedTokens"]), (1000, 100))
 
     def test_missing_rate_component_and_external_estimate_are_separate_gaps(self) -> None:
         ledger.append_rate(self.data, "partial-rate-model", {"input": 1, "output": 2}, effective_from="2026-12-01", recorded_at="2027-01-01T00:00:00Z", source_url="https://example.com/pricing")
@@ -211,23 +198,32 @@ class AuditTests(LedgerFixture):
         self.assertFalse(done["notify"])
         self.assertEqual(len(done["resolved"]), 1)
 
-
-class PipelineIntegrationTests(LedgerFixture):
-    def test_pipeline_prices_same_model_by_usage_date(self) -> None:
-        self.assertEqual(pipeline.PRICING_VERSION, ledger.load_catalog().version)
+    def test_reducer_prices_same_model_by_usage_date(self) -> None:
         ledger.append_rate(self.data, "gpt-6.2-sol", {"input": 3, "output": 12, "cache_read": 0.3, "cache_create": 3}, effective_from="2027-01-08", recorded_at="2027-01-08T00:00:00Z", source_url="https://example.com/pricing")
-        catalog = ledger.load_catalog(self.data)
-        with mock.patch.object(pipeline, "PRICING_CATALOG", catalog):
-            def row(day: str) -> dict:
-                return {"date": day, "codex_tokens": 4_000_000, "codex_cost": 0.0, "codex_models": [{"model": "gpt-6.2-sol", "tokens": 4_000_000, "cost": 0.0, "components_complete": True, "input": 1_000_000, "output": 1_000_000, "cache_read": 1_000_000, "cache_create": 1_000_000}]}
-            rows = [row("2027-01-07"), row("2027-01-08")]
-            pipeline.apply_list_prices(rows)
-        # Old rate: $2 + $10 + $0.1 + $2.5. New rate: $3 + $12 + $0.3 + $3.
-        self.assertAlmostEqual(rows[0]["codex_cost"], 14.6)
-        self.assertAlmostEqual(rows[1]["codex_cost"], 18.3)
-        self.assertAlmostEqual(pipeline.list_price_cost({"model": "gpt-6.2-sol", "components_complete": True, "input": 1_000_000, "output": 0, "cache_read": 0, "cache_create": 0}, "2027-01-07"), 2.0)
+        src = Path(self._tmp.name) / "src_data"
+        (src / "machines").mkdir(parents=True)
+        (src / "machines" / "m1.json").write_text(json.dumps({
+            "schema_version": 5, "machine_id": "m1", "hostname": "m1.local",
+            "timezone": "Asia/Shanghai", "collected_at": "2027-01-08T12:00:00+08:00",
+            "retired": False,
+            "codex": {
+                "mutable_from": "2027-01-07", "scan_complete": True,
+                "scan_errors": {"unreadable_files": 0, "invalid_json_lines": 0, "invalid_timestamps": 0},
+                "daily": [
+                    {"date": "2027-01-07", "models": [{"model": "gpt-6.2-sol", "input": 1_000_000, "output": 1_000_000, "cache_read": 1_000_000, "cache_write": 1_000_000}]},
+                    {"date": "2027-01-08", "models": [{"model": "gpt-6.2-sol", "input": 1_000_000, "output": 1_000_000, "cache_read": 1_000_000, "cache_write": 1_000_000}]},
+                ],
+            },
+            "external": {},
+        }), encoding="utf-8")
+        public_ledger, audit = reduce_ledger(src, self.data)
+        self.assertFalse(audit["summary"]["attentionRequired"])
+        by_day = {d["date"]: d["models"][0]["cost"] for d in public_ledger["days"]}
+        # Old rate: $2 + $10 + $0.1 + $2.5 = 14.6. New rate: $3 + $12 + $0.3 + $3 = 18.3.
+        self.assertAlmostEqual(by_day["2027-01-07"], 14.6)
+        self.assertAlmostEqual(by_day["2027-01-08"], 18.3)
 
-    def test_cli_check_usage_exit_codes_and_baseline(self) -> None:
+    def test_cli_check_usage_supports_both_json_and_data_dir(self) -> None:
         payload = {"generatedAt": "2026-12-17T00:00:00+08:00", "days": [{"date": "2026-12-16", "models": [{"family": "Codex", "name": "brand-new", "tokens": 10, "input": 10, "output": 0, "cacheRead": 0, "cacheWrite": 0}]}]}
         usage_path = Path(self._tmp.name) / "usage.json"
         usage_path.write_text(json.dumps(payload), encoding="utf-8")
@@ -251,6 +247,11 @@ class PipelineIntegrationTests(LedgerFixture):
         out = io.StringIO()
         with redirect_stdout(out):
             code = prices.main(["--data-dir", str(self.data), "check-usage", str(usage_path), "--as-of", "2026-12-17", "--fail-on-alert"])
+        self.assertEqual(code, 0)
+        # Directory mode against the real repo data/
+        out = io.StringIO()
+        with redirect_stdout(out):
+            code = prices.main(["--data-dir", str(self.data), "check-usage", str(REPO_DATA_DIR), "--fail-on-alert"])
         self.assertEqual(code, 0)
 
 

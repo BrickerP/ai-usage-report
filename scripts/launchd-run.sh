@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Bounded whole-pipeline retry wrapper for the LaunchAgent.
+# Bounded or persistent whole-pipeline retry wrapper with portable single-instance lock.
 set -u
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -28,35 +28,30 @@ if (( MAX_DELAY_SECONDS < 1 )); then log "ERROR: max retry delay must be at leas
 
 machine_key="$(printf '%s' "${AI_USAGE_MACHINE_ID:-default}" | tr -c 'A-Za-z0-9._-' '-')"
 lock_path="${LOCK_ROOT%/}/ai-usage-report-${UID}-${machine_key}.lock"
+lock_kind="shlock"
 if ! mkdir -p "$LOCK_ROOT"; then
   log "ERROR: could not create lock root: $LOCK_ROOT"
   exit 1
 fi
 if [[ ! -x /usr/bin/shlock ]]; then
-  log "ERROR: /usr/bin/shlock is required on this macOS host"
-  exit 2
+  lock_kind="mkdir"
+  lock_path="${lock_path}.d"
 fi
 
-acquire_lock() {
+acquire_lock_shlock() {
   if /usr/bin/shlock -p "$$" -f "$lock_path"; then
     return 0
   fi
   local holder="unknown"
-  if [[ -r "$lock_path" ]]; then
-    holder="$(<"$lock_path")"
-  fi
+  [[ -r "$lock_path" ]] && holder="$(<"$lock_path")"
   if ! [[ "$holder" =~ ^[0-9]+$ ]] || ! kill -0 "$holder" 2>/dev/null; then
-    # shlock deliberately protects a just-created lock for one timestamp tick.
-    # Wait once, then let it atomically replace a confirmed dead/corrupt owner.
     sleep 1
     if /usr/bin/shlock -p "$$" -f "$lock_path"; then
       return 0
     fi
   fi
   holder="unknown"
-  if [[ -r "$lock_path" ]]; then
-    holder="$(<"$lock_path")"
-  fi
+  [[ -r "$lock_path" ]] && holder="$(<"$lock_path")"
   if [[ "$holder" =~ ^[0-9]+$ ]] && kill -0 "$holder" 2>/dev/null; then
     log "another publish is already running (pid=$holder); coalescing this trigger"
     return 1
@@ -65,7 +60,45 @@ acquire_lock() {
   return 2
 }
 
-acquire_lock
+acquire_lock_mkdir() {
+  local pid_file="$lock_path/pid" holder="unknown"
+  if mkdir "$lock_path" 2>/dev/null; then
+    printf '%s\n' "$$" > "$pid_file"
+    return 0
+  fi
+  [[ -r "$pid_file" ]] && holder="$(<"$pid_file")"
+  if [[ "$holder" =~ ^[0-9]+$ ]] && kill -0 "$holder" 2>/dev/null; then
+    log "another publish is already running (pid=$holder); coalescing this trigger"
+    return 1
+  fi
+  # Reclaim stale lock directory from a dead owner, then race atomically.
+  sleep 1
+  holder="unknown"
+  [[ -r "$pid_file" ]] && holder="$(<"$pid_file")"
+  if [[ "$holder" =~ ^[0-9]+$ ]] && kill -0 "$holder" 2>/dev/null; then
+    log "another publish is already running (pid=$holder); coalescing this trigger"
+    return 1
+  fi
+  rm -rf "$lock_path" 2>/dev/null || true
+  if mkdir "$lock_path" 2>/dev/null; then
+    printf '%s\n' "$$" > "$pid_file"
+    return 0
+  fi
+  holder="unknown"
+  [[ -r "$pid_file" ]] && holder="$(<"$pid_file")"
+  if [[ "$holder" =~ ^[0-9]+$ ]] && kill -0 "$holder" 2>/dev/null; then
+    log "another publish is already running (pid=$holder); coalescing this trigger"
+    return 1
+  fi
+  log "ERROR: could not acquire publish lock: $lock_path"
+  return 2
+}
+
+if [[ "$lock_kind" == "shlock" ]]; then
+  acquire_lock_shlock
+else
+  acquire_lock_mkdir
+fi
 lock_status=$?
 if (( lock_status == 1 )); then
   exit 0
@@ -74,8 +107,14 @@ elif (( lock_status != 0 )); then
 fi
 
 cleanup() {
-  if [[ -r "$lock_path" && "$(<"$lock_path")" == "$$" ]]; then
-    rm -f "$lock_path"
+  if [[ "$lock_kind" == "shlock" ]]; then
+    if [[ -r "$lock_path" && "$(<"$lock_path")" == "$$" ]]; then
+      rm -f "$lock_path"
+    fi
+  else
+    if [[ -r "$lock_path/pid" && "$(<"$lock_path/pid")" == "$$" ]]; then
+      rm -rf "$lock_path"
+    fi
   fi
 }
 child_pid=""
@@ -101,7 +140,9 @@ while true; do
   else
     log "whole-job attempt ${attempt} (persistent until success)"
   fi
-  if [[ "${AI_USAGE_ENSURE_APPS:-0}" == "1" && -x "$ROOT/scripts/ensure-apps.sh" ]]; then
+  if [[ "${AI_USAGE_PUBLISH_ROLE:-coordinator}" != "contributor" \
+        && "${AI_USAGE_ENSURE_APPS:-0}" == "1" \
+        && -x "$ROOT/scripts/ensure-apps.sh" ]]; then
     bash "$ROOT/scripts/ensure-apps.sh" || log "WARN: app preflight reported an issue; continuing"
     sleep 2
   fi
@@ -119,7 +160,6 @@ while true; do
     break
   fi
   log "publish failed (status=$last_status); retrying in ${delay}s"
-  # Plain sleep: a lock held by the same wrapper coalesces any extra launchd trigger.
   sleep "$delay" &
   child_pid=$!
   wait "$child_pid" || true
