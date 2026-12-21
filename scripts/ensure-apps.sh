@@ -1,9 +1,15 @@
 #!/bin/bash
-# Idempotently bring up apps required by collectors. Safe to run every few minutes.
+# Idempotently bring up desktop apps needed by coordinator account collectors.
+# Contributors only read local files and never launch desktop apps.
 # Usage: ensure-apps.sh [--dry-run]
 set -u
 DRY=0
 [[ "${1:-}" == "--dry-run" ]] && DRY=1
+
+if [[ "${AI_USAGE_PUBLISH_ROLE:-coordinator}" == "contributor" ]]; then
+  exit 0
+fi
+
 log() { printf '[%s] ensure-apps: %s\n' "$(date '+%F %T')" "$*"; }
 ensure() {
   local app="$1" pattern="$2"
@@ -25,11 +31,10 @@ ensure() {
     return 1
   fi
 }
+
 rc=0
 if [[ "${AI_USAGE_ENSURE_APPS:-1}" == "1" ]]; then
-  ensure "ChatGPT" "/Applications/ChatGPT.app/Contents/MacOS/ChatGPT" || rc=1
   ensure "Cursor" "/Applications/Cursor.app/Contents/MacOS/Cursor" || rc=1
-  # One API collection uses the signed-in regular Chrome via chrome-use.
   if [[ "${AI_USAGE_REQUIRE_CHROME:-1}" == "1" ]]; then
     ensure "Google Chrome" "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" || rc=1
   fi

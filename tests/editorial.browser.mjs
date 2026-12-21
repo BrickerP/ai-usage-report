@@ -8,7 +8,7 @@ import { chromium } from 'playwright'
 const root = resolve(import.meta.dirname, '..')
 const site = join(root, 'docs')
 const evidence = join(root, 'test-results/editorial')
-const published = readFileSync(join(root, 'public/usage.json'))
+const published = readFileSync(join(site, 'usage.json'))
 const ledger = JSON.parse(published)
 const desktop = { width: 1440, height: 960 }
 const mobile = { width: 390, height: 844 }

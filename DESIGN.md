@@ -62,40 +62,38 @@ move by the current span. A historical link must still work after later publishe
   `model`, `by=cost`, `day` and `g`. Only encode an explicit non-default
   granularity. An overlong `g=day` link opens Month and drops the invalid override.
 
-## One publication contract
+## Source ledgers and derived publication contract
 
-`scripts/usage_pipeline.py` emits `public/usage.json` directly. The site, its HTML
-export, the next collector pass, cache backfill and both README cards use this ledger.
-The build copies the JSON byte for byte. The machine fragments are collector inputs
-and stay outside the Pages artifact.
+Source facts live under `data/machines/<id>.json` and `data/accounts/*.json`,
+each with a single writer. `scripts/ledger/reducer.py` is a pure deterministic
+reducer that builds the read model `docs/usage.json` during CI (`npm run build`).
+The published `docs/usage.json` contains only the fields read by the UI and SVG
+card generator — no reverse-engineering state is stored in it.
 
 | Field | Meaning |
 | --- | --- |
-| `generatedAt`, `timezone` | Timestamp of the aggregate and its calendar timezone |
+| `generatedAt`, `timezone` | Latest capture timestamp across active sources (deterministic) and calendar timezone |
+| `pricingVersion` | Content digest of `scripts/pricing/data/*.jsonl` |
 | `sources` | Codex, Claude, Cursor and One API freshness, including the last attempt, success, coverage end, lag and allowlisted error |
-| `gatewayStart`, `gatewayEnd` | Earliest gateway record retained and through-date of the last verified window |
-| `days[]` | Unique, ascending recorded dates with `models`, `cache`, `byFamilyCache`, `gateway` and `external` |
-| `days[].models[]` | Family, model name, tokens, USD cost, nullable input/output/cache, unpriced flag and per-model metered and estimated gateway amounts in CNY |
-| `cursorMutableFrom`, `cursorPricingVersion`, `pricingVersion` | Reconciliation boundary and pricing versions |
+| `gatewayStart` | Earliest gateway record in `data/accounts/oneapi.json` |
+| `days[]` | Unique, ascending recorded dates with `models`, `cache`, `byFamilyCache`, `byFamilyCacheWrite`, `input`, `output`, `cacheRead`, `cacheWrite`, `reasoning`, `gateway` and `external` |
+| `days[].models[]` | Family, model name, tokens, USD cost, nullable `input`/`output`/`cache`/`cacheRead`/`cacheWrite`/`reasoning`, `unpriced`, `requests`, and per-model metered (`gateway`) and estimated (`external`) amounts in CNY |
 
-The metered CNY amount covers the primary account only. Additional keys are separately
-estimated. Both overlap the USD view. A null amount signals unavailable attribution.
+The metered CNY amount covers the primary account only. Additional keys are
+separately estimated using each model's trailing 31-day primary-account rate
+anchored at the usage date, so historical estimates remain stable as new days
+arrive. Both overlap the USD view. A null amount signals unavailable attribution.
 A day can have aggregate cache without cache attribution for every model.
 Daily and per-model fields include `cacheRead`, `cacheWrite`, and `reasoning`.
 The `reasoningPartial` flag identifies a known subset of reasoning tokens.
 Use `byFamilyCacheWrite` with `byFamilyCache` for a family total.
 
-Source-specific fields retain just the facts needed on the next merge. In particular,
-`gatewayTokens`, `gatewayCache` and `gatewayOutput` isolate the gateway share of a
-Codex model that may also have local calls. Requests, external tokens and write-cache
-counts support reaggregation and pricing. Cursor keeps aggregate components separately.
-A failed refresh retains known rows. A source that has never succeeded can be Failed,
-and an older retained snapshot can be Delayed. Show the state as text and in the
-accessible name of the status control. Keep its mobile target at least 44 px.
-The stamp covers the whole snapshot. Limit warning text to the selected source
-or affected usage in the active window. Identify retained rows and show the
-last successful refresh time in the ledger timezone. External-key estimates
-can move in either direction when a new rate window replaces the old one.
+A failed refresh retains known rows in `data/accounts/*.json`. A source that has
+never succeeded can be Failed, and an older retained snapshot can be Delayed.
+Show the state as text and in the accessible name of the status control. Keep its
+mobile target at least 44 px. The stamp covers the whole snapshot. Limit warning
+text to the selected source or affected usage in the active window. Identify
+retained rows and show the last successful refresh time in the ledger timezone.
 
 ## Delivery
 
@@ -106,6 +104,7 @@ saved view. The CSV filename reflects the selected range. Both exports use
 the same interface under `src/ledger/`. A CSV includes only
 the filtered rows. Use the HTML download only when the recipient can see the full history.
 
-GitHub Actions assembles `docs/`, runs browser checks on desktop and mobile, and deploys
-only after both collector and frontend jobs pass on main. Use the published `build.json`
-to identify the running commit.
+GitHub Actions reduces `data/**` into `docs/`, verifies byte-for-byte build
+determinism, runs collector, frontend, and Playwright browser checks on desktop
+and mobile, and deploys to GitHub Pages only after all checks pass on `main`.
+Use the published `build.json` to identify the running commit.

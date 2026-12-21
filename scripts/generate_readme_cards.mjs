@@ -222,8 +222,8 @@ function renderCard(rows, mode) {
 
 function main() {
   const projectRoot = dirname(dirname(fileURLToPath(import.meta.url)))
-  const inputPath = resolve(process.argv[2] ?? join(projectRoot, 'public', 'usage.json'))
-  const outputDirectory = resolve(process.argv[3] ?? join(projectRoot, 'public'))
+  const inputPath = resolve(process.argv[2] ?? join(projectRoot, 'docs', 'usage.json'))
+  const outputDirectory = resolve(process.argv[3] ?? join(projectRoot, 'docs'))
   const payload = JSON.parse(readFileSync(inputPath, 'utf8'))
   const rows = normalizedRows(payload.days)
 

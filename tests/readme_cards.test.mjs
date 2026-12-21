@@ -176,18 +176,20 @@ test('CLI output is deterministic and does not expose untrusted input text', () 
   }
 })
 
-test('CI builds the site while publishers only regenerate and stage data and cards', () => {
-  assert.match(packageJson.scripts.build, /\bnpm run generate:readme-cards\b/)
+test('CI builds the site and cards while publishers only commit single-writer data ledgers', () => {
+  const publishCode = publishSource
+    .split('\n')
+    .filter((line) => !line.trim().startsWith('#'))
+    .join('\n')
+  assert.match(packageJson.scripts.build, /scripts\/collect\.py build/)
   assert.match(
     packageJson.scripts['generate:readme-cards'],
     /generate_readme_cards\.mjs/,
   )
-  assert.match(publishSource, /^\s*npm run generate:readme-cards$/m)
-  assert.doesNotMatch(publishSource, /\bnpm (?:ci|run build)\b|\bdocs\b|public\/ai-usage-card-\*\.svg/)
-  assert.match(
-    publishSource,
-    /git add -A -- public\/usage\.json public\/machines[\s\\]+public\/ai-usage-card-light\.svg public\/ai-usage-card-dark\.svg/,
-  )
+  assert.doesNotMatch(publishCode, /\bnpm\b|\bdocs\b|public\/usage\.json|public\/ai-usage-card/)
+  assert.match(publishCode, /data\/machines\/%s\.json/)
+  assert.match(publishCode, /data\/accounts\/cursor\.json/)
+  assert.match(publishCode, /data\/accounts\/oneapi\.json/)
 })
 
 test('weekly skyline remains inside the fixed card after years of history', () => {

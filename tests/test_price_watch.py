@@ -12,8 +12,8 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+from ledger import pricing as ledger
 import price_watch as watch
-import pricing_ledger as ledger
 
 OPENAI_SAMPLE = """# Pricing
 
@@ -59,7 +59,6 @@ class ParserTests(unittest.TestCase):
         parsed = watch.parse_openai(OPENAI_SAMPLE)
         self.assertEqual(parsed["gpt-6.2-sol"]["rates_per_million"], {"input": 3.0, "output": 12.0, "cache_read": 0.3, "cache_create": 3.0})
         self.assertEqual(parsed["gpt-5.4-mini"]["rates_per_million"], {"input": 0.75, "output": 4.5, "cache_read": 0.075})
-        # A '-' cell is unknown, not a fake zero or a cache-write guess.
         self.assertEqual(parsed["gpt-5.5"]["rates_per_million"], {"input": 5.0, "output": 30.0, "cache_read": 0.5})
 
     def test_anthropic_parses_first_party_model_table_and_skips_retired(self) -> None:
@@ -83,11 +82,17 @@ class WatcherApplyTests(unittest.TestCase):
         shutil.copytree(ledger.DEFAULT_DATA_DIR, self.data)
         self.fixtures = root / "fixtures"
         self.fixtures.mkdir()
-        # Only gpt-6.2-sol and the new used model are on this fixture pricing sheet.
-        (self.fixtures / "openai.md").write_text(OPENAI_SAMPLE.replace("| gpt-5.5 (<272K context length) | $5.00 | $30.00 | $0.50 | - | - | $10.00 |\n", "").replace("| gpt-5.4-mini | $0.75 | $4.50 | $0.075 |\n", "| brand-new-used | $1.00 | $2.00 | $0.10 |\n"), encoding="utf-8")
+        (self.fixtures / "openai.md").write_text(
+            OPENAI_SAMPLE.replace("| gpt-5.5 (<272K context length) | $5.00 | $30.00 | $0.50 | - | - | $10.00 |\n", "")
+            .replace("| gpt-5.4-mini | $0.75 | $4.50 | $0.075 |\n", "| brand-new-used | $1.00 | $2.00 | $0.10 |\n"),
+            encoding="utf-8",
+        )
         (self.fixtures / "anthropic.md").write_text(ANTHROPIC_SAMPLE, encoding="utf-8")
         self.usage = root / "usage.json"
-        self.usage.write_text(json.dumps({"generatedAt": "2027-01-08T00:00:00Z", "days": [{"date": "2026-12-10", "models": [{"name": "brand-new-used", "tokens": 100}, {"name": "gpt-6.2-sol", "tokens": 100}]}]}), encoding="utf-8")
+        self.usage.write_text(
+            json.dumps({"generatedAt": "2027-01-08T00:00:00Z", "days": [{"date": "2026-12-10", "models": [{"name": "brand-new-used", "tokens": 100}, {"name": "gpt-6.2-sol", "tokens": 100}]}]}),
+            encoding="utf-8",
+        )
 
     def run_watch(self, *extra: str) -> dict:
         out = io.StringIO()
@@ -127,6 +132,27 @@ class WatcherApplyTests(unittest.TestCase):
         self.assertEqual(len(report["changes"]), 2)
         self.assertEqual(report["applied"], [])
         self.assertEqual((self.data / "rates.jsonl").read_bytes(), before)
+
+    def test_defaults_to_repo_data_directory_without_usage_flag(self) -> None:
+        repo = Path(self._tmp.name) / "repo"
+        (repo / "data" / "machines").mkdir(parents=True)
+        (repo / "data" / "machines" / "m1.json").write_text(json.dumps({
+            "schema_version": 5, "machine_id": "m1", "hostname": "m1.local",
+            "timezone": "Asia/Shanghai", "collected_at": "2026-12-10T10:00:00+08:00",
+            "retired": False,
+            "codex": {
+                "mutable_from": "2026-12-09", "scan_complete": True,
+                "scan_errors": {"unreadable_files": 0, "invalid_json_lines": 0, "invalid_timestamps": 0},
+                "daily": [{"date": "2026-12-10", "models": [{"model": "brand-new-used", "input": 100, "output": 0, "cache_read": 0, "cache_write": 0}]}],
+            },
+            "external": {},
+        }), encoding="utf-8")
+        out = io.StringIO()
+        with redirect_stdout(out):
+            code = watch.main(["--fixture-dir", str(self.fixtures), "--data-dir", str(self.data), "--repo-root", str(repo), "--as-of", "2027-01-08"])
+        self.assertEqual(code, 0)
+        report = json.loads(out.getvalue())
+        self.assertIn("brand-new-used", {c["model"] for c in report["changes"]})
 
     def test_conflicting_official_rows_are_not_applied(self) -> None:
         catalog = ledger.load_catalog(self.data)
