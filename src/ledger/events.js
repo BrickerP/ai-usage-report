@@ -22,7 +22,7 @@
     openBox(
       'Methodology',
       `<p>${esc(recordScope())} · ${periodText(state.start, state.end)}</p>
- <h3>Estimated API value · USD</h3><p>Codex and Claude use published API rates where available. Older records may retain estimates. Cursor uses dashboard charges. Other models use gateway quota and external key estimates, converted at $0.14 per yuan. This value does not measure personal spending.</p>
+ <h3>Estimated API value · USD</h3><p>Codex, Claude, and Gemini use published API rates where available. Older records may retain estimates. Cursor uses dashboard charges. Other models use gateway quota and external key estimates, converted at $0.14 per yuan. This value does not measure personal spending.</p>
  <div class="flex"><span>Known value</span><b>${current.length ? fee(whole) : '—'}</b></div>
  ${names.length ? `<p class="hot">* Incomplete pricing for ${names.map(esc).join(', ')}. Calls without a price still count toward tokens.</p>` : ''}
  <h3>One API quota · CNY</h3><p>Only traffic routed through One API counts here. The main account reports metered quota. Additional keys use observed rates for the same model. Repricing a rolling window can lower the estimate even as usage grows. These amounts overlap with the estimate above.</p>

@@ -155,15 +155,23 @@ class AuditAndCliTests(LedgerFixture):
             {"family": "Codex", "name": "gpt-6.3-astra", "tokens": 1000, "cost": 0.5, "unpriced": False, "gatewayTokens": 300, "gateway": 1.0, "external": 0.2, "externalTokens": 100, "input": 500, "output": 100, "cacheRead": 300, "cacheWrite": 100},
             {"family": "Claude", "name": "Legacy unknown", "tokens": 500, "cost": 174.0, "unpriced": False, "input": None, "output": None, "cacheRead": None, "cacheWrite": None},
             {"family": "Codex", "name": "gpt-5.3-codex-spark", "tokens": 200, "cost": 0.0, "unpriced": False, "input": 100, "output": 50, "cacheRead": 25, "cacheWrite": 25},
+            {"family": "Gemini", "name": "gemini-4-neon", "tokens": 1000, "cost": 3.0, "unpriced": False, "input": 1000, "output": 0, "cacheRead": 0, "cacheWrite": 0},
+            {"family": "Gemini", "name": "gemini-mystery-local", "tokens": 50, "cost": 0.0, "unpriced": True, "input": 50, "output": 0, "cacheRead": 0, "cacheWrite": 0},
         ]}]}
         audit = ledger.audit_usage(ledger.load_catalog(), payload, as_of="2026-12-17")
         summary = audit["summary"]
-        self.assertEqual(summary["tokens"], 2700)
-        self.assertEqual(summary["unpricedTokens"], 300)
-        self.assertEqual(summary["pricedTokens"], 2400)
-        self.assertEqual(summary["attentionTokens"], 100)
+        self.assertEqual(summary["tokens"], 3750)
+        self.assertEqual(summary["unpricedTokens"], 350)
+        self.assertEqual(summary["pricedTokens"], 3400)
+        self.assertEqual(summary["attentionTokens"], 150)
         self.assertEqual(summary["knownUnresolvedTokens"], 200)
-        self.assertEqual([(g["model"], g["unpricedTokens"], g["reason"], g["allowlisted"]) for g in audit["alerts"]], [("mystery-model", 100, "missing_rate", False)])
+        self.assertEqual(
+            [(g["model"], g["unpricedTokens"], g["reason"], g["allowlisted"]) for g in audit["alerts"]],
+            [
+                ("mystery-model", 100, "missing_rate", False),
+                ("gemini-mystery-local", 50, "missing_rate", False),
+            ],
+        )
         self.assertTrue(summary["attentionRequired"])
 
     def test_missing_rate_component_and_external_estimate_are_separate_gaps(self) -> None:

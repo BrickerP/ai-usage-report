@@ -74,7 +74,7 @@ card generator — no reverse-engineering state is stored in it.
 | --- | --- |
 | `generatedAt`, `timezone` | Latest capture timestamp across active sources (deterministic) and calendar timezone |
 | `pricingVersion` | Content digest of `scripts/pricing/data/*.jsonl` |
-| `sources` | Codex, Claude, Cursor and One API freshness, including the last attempt, success, coverage end, lag and allowlisted error |
+| `sources` | Codex, Antigravity, Claude, Cursor and One API freshness, including the last attempt, success, coverage end, lag and allowlisted error |
 | `gatewayStart` | Earliest gateway record in `data/accounts/oneapi.json` |
 | `days[]` | Unique, ascending recorded dates with `models`, `cache`, `byFamilyCache`, `byFamilyCacheWrite`, `input`, `output`, `cacheRead`, `cacheWrite`, `reasoning`, `gateway` and `external` |
 | `days[].models[]` | Family, model name, tokens, USD cost, nullable `input`/`output`/`cache`/`cacheRead`/`cacheWrite`/`reasoning`, `unpriced`, `requests`, and per-model metered (`gateway`) and estimated (`external`) amounts in CNY |

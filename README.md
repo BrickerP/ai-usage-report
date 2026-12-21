@@ -23,8 +23,8 @@ Source facts and derived read models are strictly separated:
 
 - **Single-writer source ledgers (`data/**`)** — committed to `main` by each Mac:
   - `data/machines/<id>.json` — written exclusively by that Mac (Codex local
-    rollouts + isolated `external.opencode`, `external.dsh`, and immutable
-    `external.backfill`).
+    rollouts, Antigravity App / `agy` CLI / IDE transcripts, and isolated
+    `external.opencode`, `external.dsh`, and immutable `external.backfill`).
   - `data/accounts/cursor.json` and `data/accounts/oneapi.json` — written
     exclusively by the coordinator Mac (Cursor Dashboard events and raw One API
     primary-account day × model × source rows with unmixed `cache_read` and
@@ -93,11 +93,12 @@ cache disclosure, and a weekly stacked Skyline.
 | Source | Storage & Reduction Rule |
 |--------|--------------------------|
 | Codex (local) | Per-machine `data/machines/<id>.json`. Incremental scan from `mutable_from` with per-day high-water protection; advances `mutable_from` to yesterday on clean scans (capped at 14-day lookback on incomplete scans). Reducer sums across all machines (including `retired` historical snapshots) and adds One API gateway Codex traffic without folding `cache_write` into `cache_read`. |
+| Antigravity (`agy`, App, IDE) | Per-machine `data/machines/<id>.json` under `antigravity`. Scans `~/.gemini/{antigravity,antigravity-cli,antigravity-ide}/brain/*/.system_generated/logs/transcript.jsonl` with the same incremental `mutable_from` and high-water merge as Codex; strips thinking-effort suffixes (`-xhigh`, `-high`, etc.), attributes `CHECKPOINT` steps to the conversation's active model, skips unattributed legacy sessions, and routes models by owner (`gemini-*` → `Gemini`, `claude-*` → `Claude`, `gpt-*` → `Codex`) alongside One API gateway traffic. |
 | Claude Code | Pre-gateway days (`2026-04-08..2026-06-27`) live in immutable `data/accounts/claude-legacy.json`; gateway days are reduced from `data/accounts/oneapi.json` + machine external-key ledgers. |
 | Cursor | Account-level `data/accounts/cursor.json` refreshed incrementally via DashboardService API with macOS Keychain Safe Storage decryption and pagination-shift retry. |
 | One API (primary) | Account-level `data/accounts/oneapi.json` storing raw day × model × source rows via signed-in Chrome (`chrome-use`). Each 31-day refresh replaces only its window while keeping all older days permanently. |
 | External One API keys | Metered per Mac in isolated `external.opencode` (SQLite + key-split JSONL with `O(log M)` bisect matching) and `external.dsh` (`~/.dsh/oneapi-split/usage-YYYY-MM.jsonl`) blocks. Reducer sums external rows across all Macs and estimates CNY quota from each model's trailing 31-day primary-account rate anchored at the usage date so historical estimates never drift. |
-| List pricing | Effective-dated official rates in `scripts/pricing/data/` applied once during reduction to all Codex and Claude token components (`input`, `output`, `cache_read`, `cache_write`). Residual One API families convert quota at 250,000 units/CNY and 0.14 USD/CNY. |
+| List pricing | Effective-dated official rates in `scripts/pricing/data/` applied once during reduction to all Codex, Claude, and Gemini token components (`input`, `output`, `cache_read`, `cache_write`). Legacy gateway-only Gemini/Codex models without published rates and residual One API families convert quota at 250,000 units/CNY and 0.14 USD/CNY. |
 
 ### Append-only pricing ledger
 
@@ -118,7 +119,7 @@ See [scripts/pricing/README.md](scripts/pricing/README.md) for ledger rules and
 
 | Path | Role |
 |------|------|
-| `data/machines/<id>.json` | Per-Mac Codex + isolated `external.{opencode,dsh,backfill}` source ledger |
+| `data/machines/<id>.json` | Per-Mac Codex + Antigravity + isolated `external.{opencode,dsh,backfill}` source ledger |
 | `data/accounts/{oneapi,cursor,claude-legacy}.json` | Account-level source ledgers (coordinator-owned or immutable) |
 | `scripts/ledger/` | Core Python package (`common`, `models`, `pricing`, `store`, `reducer`, `site`, `sources/*`) |
 | `scripts/collect.py` | Unified CLI (`local`, `accounts`, `build`) |
@@ -149,7 +150,7 @@ Required env: `AI_USAGE_MACHINE_ID`. Optional env: `AI_USAGE_PUBLISH_ROLE`
 (`coordinator` | `contributor`), `AI_USAGE_TIMEZONE` (`Asia/Shanghai`),
 `GH_PUBLISH_ACCOUNT` (`BrickerP`), `ONEAPI_EXPECTED_USERNAME`,
 `ONEAPI_STATUS_PATH`, `CHROME_USE_BIN`, `OPENCODE_DB_PATH`,
-`ONEAPI_KEY_LEDGER_DIR`, `DSH_HOME`.
+`ONEAPI_KEY_LEDGER_DIR`, `DSH_HOME`, `ANTIGRAVITY_BRAIN_DIRS`.
 
 ## License
 

@@ -9,7 +9,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from .common import (
     DEFAULT_TZ,
@@ -26,6 +26,7 @@ from .common import (
     valid_iso_timestamp,
     write_json_atomic,
 )
+from .sources import antigravity as antigravity_src
 from .sources import codex as codex_src
 from .sources import cursor as cursor_src
 from .sources import dsh as dsh_src
@@ -100,7 +101,7 @@ def load_account_ledger(data_dir: Path, name: str) -> dict[str, Any] | None:
     return payload
 
 
-def _merge_codex_day_models(
+def _merge_local_day_models(
     existing_models: list[dict[str, Any]],
     fresh_models: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
@@ -144,7 +145,7 @@ def _merge_codex_day_models(
     return result
 
 
-def _merge_codex_daily(
+def _merge_local_daily(
     existing_daily: list[dict[str, Any]],
     fresh_daily: list[dict[str, Any]],
     *,
@@ -172,13 +173,72 @@ def _merge_codex_daily(
         if scan_since and day < scan_since:
             models = existing_by_date.get(day, [])
         else:
-            models = _merge_codex_day_models(
+            models = _merge_local_day_models(
                 existing_by_date.get(day, []),
                 fresh_by_date.get(day, []),
             )
         if models:
             merged.append({"date": day, "models": models})
     return merged
+
+
+def _refresh_local_source_block(
+    prev_block: dict[str, Any],
+    *,
+    skip: bool,
+    resolved_home: Path,
+    timezone: str,
+    resolved_today: str,
+    collector: Callable[..., dict[str, Any]],
+) -> dict[str, Any]:
+    """Incrementally scan and high-water-merge a local per-machine token source."""
+    prev_daily = prev_block.get("daily") if isinstance(prev_block.get("daily"), list) else []
+    prev_mutable = valid_iso_date(prev_block.get("mutable_from"))
+    prev_scan_complete = bool(prev_block.get("scan_complete", True))
+    default_errors = {"unreadable_files": 0, "invalid_json_lines": 0, "invalid_timestamps": 0}
+
+    if skip:
+        return {
+            "mutable_from": prev_mutable,
+            "scan_complete": prev_scan_complete,
+            "scan_errors": dict(prev_block.get("scan_errors") or default_errors),
+            "daily": prev_daily,
+        }
+
+    if prev_mutable and prev_mutable <= resolved_today:
+        if not prev_scan_complete:
+            # Never stay stuck scanning months of old history because of an old corrupt file.
+            scan_since = max(prev_mutable, shift_day(resolved_today, -MAX_INCOMPLETE_LOOKBACK_DAYS))
+        else:
+            scan_since = prev_mutable
+    elif prev_daily:
+        scan_since = previous_day(resolved_today)
+    else:
+        scan_since = ""
+
+    scanned = collector(
+        resolved_home,
+        timezone,
+        since=scan_since,
+        until=resolved_today,
+    )
+    merged_daily = _merge_local_daily(
+        prev_daily,
+        scanned["daily"],
+        scan_since=scan_since,
+    )
+    if scanned["scan_complete"]:
+        # Always advance mutable_from on a clean scan; per-day high-water protects deleted logs.
+        next_mutable = previous_day(resolved_today)
+    else:
+        floor = shift_day(resolved_today, -MAX_INCOMPLETE_LOOKBACK_DAYS)
+        next_mutable = max(scan_since or floor, floor)
+    return {
+        "mutable_from": next_mutable,
+        "scan_complete": bool(scanned["scan_complete"]),
+        "scan_errors": scanned["scan_errors"],
+        "daily": merged_daily,
+    }
 
 
 def _merge_external_source_daily(
@@ -237,6 +297,7 @@ def _merge_external_source_daily(
 def _machine_semantic_fingerprint(payload: dict[str, Any]) -> dict[str, Any]:
     """Fields whose change warrants a commit even on the same calendar day."""
     codex = payload.get("codex") if isinstance(payload.get("codex"), dict) else {}
+    antigravity = payload.get("antigravity") if isinstance(payload.get("antigravity"), dict) else None
     ext = payload.get("external") if isinstance(payload.get("external"), dict) else {}
     ext_sig: dict[str, Any] = {}
     for key in ("opencode", "dsh"):
@@ -254,6 +315,16 @@ def _machine_semantic_fingerprint(payload: dict[str, Any]) -> dict[str, Any]:
             "scan_errors": codex.get("scan_errors"),
             "daily": codex.get("daily") or [],
         },
+        "antigravity": (
+            {
+                "mutable_from": antigravity.get("mutable_from"),
+                "scan_complete": antigravity.get("scan_complete"),
+                "scan_errors": antigravity.get("scan_errors"),
+                "daily": antigravity.get("daily") or [],
+            }
+            if antigravity is not None
+            else None
+        ),
         "external": ext_sig,
     }
 
@@ -269,9 +340,10 @@ def update_machine_ledger(
     now_iso: str | None = None,
     pricing_dir: Path = PRICING_DATA_DIR,
     skip_codex: bool = False,
+    skip_antigravity: bool = False,
     skip_external: bool = False,
 ) -> dict[str, Any]:
-    """Collect local Codex + external-key sources and atomically update data/machines/<id>.json."""
+    """Collect local Codex, Antigravity, and external-key sources and atomically update data/machines/<id>.json."""
     resolved_home = (home or Path.home()).expanduser()
     now_dt = local_now(timezone)
     resolved_today = valid_iso_date(today) or now_dt.date().isoformat()
@@ -289,55 +361,28 @@ def update_machine_ledger(
             raise ValueError(f"refusing to write retired machine ledger: {machine_id}")
 
     prev_codex = existing.get("codex") if isinstance(existing, dict) and isinstance(existing.get("codex"), dict) else {}
-    prev_codex_daily = prev_codex.get("daily") if isinstance(prev_codex.get("daily"), list) else []
-    prev_mutable = valid_iso_date(prev_codex.get("mutable_from"))
-    prev_scan_complete = bool(prev_codex.get("scan_complete", True))
+    codex_block = _refresh_local_source_block(
+        prev_codex,
+        skip=skip_codex,
+        resolved_home=resolved_home,
+        timezone=timezone,
+        resolved_today=resolved_today,
+        collector=codex_src.collect_codex_daily,
+    )
 
-    if skip_codex:
-        codex_block = {
-            "mutable_from": prev_mutable or previous_day(resolved_today),
-            "scan_complete": prev_scan_complete,
-            "scan_errors": dict(
-                prev_codex.get("scan_errors")
-                or {"unreadable_files": 0, "invalid_json_lines": 0, "invalid_timestamps": 0}
-            ),
-            "daily": prev_codex_daily,
-        }
-    else:
-        if prev_mutable and prev_mutable <= resolved_today:
-            if not prev_scan_complete:
-                # Never stay stuck scanning months of old history because of an old corrupt file.
-                scan_since = max(prev_mutable, shift_day(resolved_today, -MAX_INCOMPLETE_LOOKBACK_DAYS))
-            else:
-                scan_since = prev_mutable
-        elif prev_codex_daily:
-            scan_since = previous_day(resolved_today)
-        else:
-            scan_since = ""
-
-        scanned = codex_src.collect_codex_daily(
-            resolved_home,
-            timezone,
-            since=scan_since,
-            until=resolved_today,
-        )
-        merged_codex_daily = _merge_codex_daily(
-            prev_codex_daily,
-            scanned["daily"],
-            scan_since=scan_since,
-        )
-        if scanned["scan_complete"]:
-            # Always advance mutable_from on a clean scan; per-day high-water protects deleted logs.
-            next_mutable = previous_day(resolved_today)
-        else:
-            floor = shift_day(resolved_today, -MAX_INCOMPLETE_LOOKBACK_DAYS)
-            next_mutable = max(scan_since or floor, floor)
-        codex_block = {
-            "mutable_from": next_mutable,
-            "scan_complete": bool(scanned["scan_complete"]),
-            "scan_errors": scanned["scan_errors"],
-            "daily": merged_codex_daily,
-        }
+    prev_antigravity = (
+        existing.get("antigravity")
+        if isinstance(existing, dict) and isinstance(existing.get("antigravity"), dict)
+        else {}
+    )
+    antigravity_block = _refresh_local_source_block(
+        prev_antigravity,
+        skip=skip_antigravity,
+        resolved_home=resolved_home,
+        timezone=timezone,
+        resolved_today=resolved_today,
+        collector=antigravity_src.collect_antigravity_daily,
+    )
 
     prev_external = (
         dict(existing.get("external"))
@@ -410,8 +455,10 @@ def update_machine_ledger(
         "collected_at": resolved_now,
         "retired": False,
         "codex": codex_block,
+        "antigravity": antigravity_block,
         "external": external_block,
     }
+    overall_scan_complete = bool(codex_block["scan_complete"]) and bool(antigravity_block["scan_complete"])
 
     if existing is not None:
         prev_collected_day = str(existing.get("collected_at") or "")[:10]
@@ -424,7 +471,9 @@ def update_machine_ledger(
                 "path": str(path),
                 "machine_id": machine_id,
                 "collected_at": existing["collected_at"],
-                "scan_complete": codex_block["scan_complete"],
+                "scan_complete": overall_scan_complete,
+                "codex_scan_complete": codex_block["scan_complete"],
+                "antigravity_scan_complete": antigravity_block["scan_complete"],
             }
 
     write_json_atomic(path, updated)
@@ -433,7 +482,9 @@ def update_machine_ledger(
         "path": str(path),
         "machine_id": machine_id,
         "collected_at": resolved_now,
-        "scan_complete": codex_block["scan_complete"],
+        "scan_complete": overall_scan_complete,
+        "codex_scan_complete": codex_block["scan_complete"],
+        "antigravity_scan_complete": antigravity_block["scan_complete"],
     }
 
 

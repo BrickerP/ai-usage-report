@@ -502,6 +502,24 @@ test('a retained source is marked on affected rows and the warning follows the s
   assert.doesNotMatch(await notice.textContent(), /Cursor/)
 })
 
+test('antigravity source status renders in coverage dialog and scopes Gemini warnings', async page => {
+  const data = structuredClone(fixture)
+  data.sources.antigravity = {
+    status: 'stale', window_end: day(end, -1), attempted_at: end + 'T12:00:00+08:00',
+    last_success_at: day(end, -1) + 'T12:00:00+08:00', error: 'antigravity_scan_incomplete', lag_days: 1,
+  }
+  await open(page, '#p=7&family=Gemini', data)
+  assert.match(await page.locator('#warnings').innerText(), /Antigravity delayed/)
+  assert.match(await page.locator('#warnings').innerText(), /comparisons paused/i)
+  await page.locator('#stamp').click()
+  const dlg = page.getByRole('dialog')
+  const status = await dlg.locator('.source-status').allTextContents()
+  const ag = status.find(s => s.includes('Antigravity'))
+  assert.ok(ag, 'Antigravity source row missing from Data coverage dialog')
+  assert.match(ag, /antigravity_scan_incomplete/)
+  await page.keyboard.press('Escape')
+})
+
 test('usage details show model-level cache splits and reasoning within output', async page => {
   const data = structuredClone(fixture)
   for (const row of data.days) {
