@@ -65,8 +65,12 @@ move by the current span. A historical link must still work after later publishe
 ## Source ledgers and derived publication contract
 
 Source facts live under `data/machines/<id>.json` and `data/accounts/*.json`,
-each with a single writer. `scripts/ledger/reducer.py` is a pure deterministic
-reducer that builds the read model `docs/usage.json` during CI (`npm run build`).
+each with a single writer. The Lean 4 verified core (`lean/` → `ledger-core`)
+is a pure deterministic reducer using exact base-10 decimal arithmetic that
+builds the read model `docs/usage.json` during CI (`npm run build`), with 21
+machine-checked invariants (token conservation, zero `cacheWrite` mixing,
+historical pricing and external-quota immutability, alias acyclicity, high-water
+monotonicity, and audit completeness) enforced at compile time (`AxiomCheck.lean`).
 The published `docs/usage.json` contains only the fields read by the UI and SVG
 card generator — no reverse-engineering state is stored in it.
 

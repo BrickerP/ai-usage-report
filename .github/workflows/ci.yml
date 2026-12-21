@@ -10,7 +10,50 @@ permissions:
   contents: read
 
 jobs:
+  lean-core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: ci-lean-core-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Cache Lean toolchain and Lake build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.elan
+            lean/.lake
+          key: lean-core-${{ runner.os }}-${{ hashFiles('lean/lean-toolchain', 'lean/lakefile.toml', 'lean/**/*.lean') }}
+          restore-keys: |
+            lean-core-${{ runner.os }}-${{ hashFiles('lean/lean-toolchain', 'lean/lakefile.toml') }}-
+            lean-core-${{ runner.os }}-
+
+      - name: Install elan and Lean 4 toolchain
+        run: |
+          if ! command -v elan >/dev/null 2>&1 && [ ! -x "$HOME/.elan/bin/elan" ]; then
+            curl -fsSL https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
+          fi
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          "$HOME/.elan/bin/elan" toolchain install "$(cat lean/lean-toolchain)"
+
+      - name: Verify Lean 4 proofs, zero-sorry axiom gate, and build ledger-core
+        run: |
+          cd lean
+          lake build
+          test -x .lake/build/bin/ledger-core
+
+      - name: Upload verified ledger-core binary
+        uses: actions/upload-artifact@v7
+        with:
+          name: ledger-core-${{ github.sha }}
+          path: lean/.lake/build/bin/ledger-core
+          retention-days: 1
+
   collector:
+    needs: [lean-core]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -24,6 +67,15 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
+
+      - name: Download verified ledger-core binary
+        uses: actions/download-artifact@v7
+        with:
+          name: ledger-core-${{ github.sha }}
+          path: lean/.lake/build/bin
+
+      - name: Make ledger-core executable
+        run: chmod +x lean/.lake/build/bin/ledger-core
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -42,6 +94,7 @@ jobs:
         run: bash tests/test_publish_git_recovery.sh
 
   frontend:
+    needs: [lean-core]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     concurrency:
@@ -50,6 +103,15 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
+
+      - name: Download verified ledger-core binary
+        uses: actions/download-artifact@v7
+        with:
+          name: ledger-core-${{ github.sha }}
+          path: lean/.lake/build/bin
+
+      - name: Make ledger-core executable
+        run: chmod +x lean/.lake/build/bin/ledger-core
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -132,7 +194,7 @@ jobs:
 
   deploy:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [collector, frontend]
+    needs: [lean-core, collector, frontend]
     runs-on: ubuntu-24.04
     permissions:
       pages: write

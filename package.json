@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "npm run build && npm run preview",
+    "build:core": "cd lean && lake build",
     "build": "python3 scripts/collect.py build --fail-on-pricing-alert",
     "generate:readme-cards": "node scripts/generate_readme_cards.mjs docs/usage.json docs",
     "test:frontend": "node --test tests/*.test.mjs",

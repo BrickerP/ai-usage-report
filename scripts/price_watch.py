@@ -33,6 +33,7 @@ from ledger.pricing import (
     canonical_json,
     load_catalog,
     normalize_rates,
+    usage_targets_via_core,
     utc_now_timestamp,
     utc_today,
 )
@@ -384,26 +385,8 @@ def parse_official(pages: dict[str, str], *, as_of: str | None = None) -> dict[s
 
 
 def usage_targets(catalog: Any, usage: dict[str, Any] | None) -> tuple[set[str], dict[str, str]]:
-    """Unpriced token-bearing models in the ledger plus their first usage date."""
-    earliest: dict[str, str] = {}
-    unpriced: set[str] = set()
-    if not isinstance(usage, dict):
-        return unpriced, earliest
-    for day in usage.get("days") or []:
-        if not isinstance(day, dict):
-            continue
-        date_key = day.get("date")
-        for model in day.get("models") or []:
-            if not isinstance(model, dict) or not isinstance(model.get("tokens"), (int, float)) or model.get("tokens", 0) <= 0:
-                continue
-            raw = str(model.get("name") or model.get("model") or "").strip()
-            if not raw:
-                continue
-            canonical = catalog.canonical(raw)
-            earliest[canonical] = min(earliest.get(canonical, str(date_key)), str(date_key))
-            if catalog.resolve(raw, str(date_key)) is None:
-                unpriced.add(canonical)
-    return unpriced, earliest
+    """Unpriced token-bearing models in the ledger plus their first usage date (via Lean 4)."""
+    return usage_targets_via_core(catalog, usage)
 
 
 def plan_updates(
