@@ -58,6 +58,7 @@ test('CLI generates fixed light and dark cards with recorded usage semantics', (
       assert.match(svg, /#c2410c/)
       assert.match(svg, /#0d9488/)
       assert.match(svg, /#7c3aed/)
+      assert.match(svg, />Other</)
       assert.doesNotMatch(
         svg,
         /\b(?:spend|models?|machines?|rank|controls?|endpoint)\b/i,

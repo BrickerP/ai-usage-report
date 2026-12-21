@@ -15,7 +15,9 @@ or open the sortable breakdown and select a model.
 The site reads `usage.json` built deterministically from the single-writer source
 ledgers under `data/`. Export an interactive HTML copy with the complete snapshot
 and current view, or download only the filtered daily records as CSV. See
-[DESIGN.md](DESIGN.md) for the ledger fields and interaction contract.
+[DESIGN.md](DESIGN.md) for the ledger fields and interaction contract, and
+[Technical Sheet № 02 — Lean 4 Verified Accounting Core](https://brickerp.github.io/work/lean-ledger/)
+for the engineering writeup, proof catalog, cutover receipts, and TCB boundary.
 
 ## Architecture
 
@@ -40,7 +42,8 @@ Source facts and derived read models are strictly separated:
   using exact base-10 decimal arithmetic. The same compiled source proves 21
   accounting and immutability theorems (`LedgerCore/Theorems.lean`) enforced at
   build time by a zero-`sorry`, standard-axioms-only gate
-  (`LedgerCore/AxiomCheck.lean`).
+  (`LedgerCore/AxiomCheck.lean`). Full architecture & TCB writeup:
+  [brickerp.github.io/work/lean-ledger/](https://brickerp.github.io/work/lean-ledger/).
 - **Deterministic build output (`docs/**`, never committed)** — `npm run build`
   (`python3 scripts/collect.py build --fail-on-pricing-alert`) invokes the
   verified `ledger-core` binary to emit `docs/usage.json`, renders

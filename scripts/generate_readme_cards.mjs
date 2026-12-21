@@ -11,7 +11,7 @@ const TOOLS = [
   { label: 'Codex', color: '#2563eb' },
   { label: 'Claude', color: '#c2410c' },
   { label: 'Cursor', color: '#0d9488' },
-  { label: 'One API', color: '#7c3aed' },
+  { label: 'Other', color: '#7c3aed' },
 ]
 
 const THEMES = {
