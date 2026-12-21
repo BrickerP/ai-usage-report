@@ -19,8 +19,9 @@ CODEX_MODEL_RE = re.compile(
     r"(?:^|[/,.:\\])o\d+(?=[-_.]|$)",
     re.IGNORECASE,
 )
+GEMINI_MODEL_RE = re.compile(r"(?:^|[/,.:\\])gemini(?=[-_.]|$)", re.IGNORECASE)
 OWNED_MODEL_TOKEN_RE = re.compile(
-    r"(?:^|[/,.:\\])(?P<model>(?:claude|gpt|chatgpt|codex|o\d+)(?:[-_.].*)?)$",
+    r"(?:^|[/,.:\\])(?P<model>(?:claude|gpt|chatgpt|codex|o\d+|gemini)(?:[-_.].*)?)$",
     re.IGNORECASE,
 )
 
@@ -54,7 +55,7 @@ def canonical_gateway_name(model_name: Any) -> str:
 
 
 def classify_gateway_owner(model_name: Any) -> str:
-    """Classify a One API model name into claude | codex | oneapi | unclassified."""
+    """Classify a model name into claude | codex | gemini | oneapi | unclassified."""
     model = "-".join(str(model_name or "").split())
     if not model:
         return "unclassified"
@@ -62,6 +63,8 @@ def classify_gateway_owner(model_name: Any) -> str:
         return "claude"
     if CODEX_MODEL_RE.search(model):
         return "codex"
+    if GEMINI_MODEL_RE.search(model):
+        return "gemini"
     return "oneapi"
 
 
@@ -72,7 +75,7 @@ def model_words(name: str) -> tuple[str, ...]:
 
 
 def ledger_family(owner: str, name: str) -> str:
-    """Map an owner ('codex' | 'claude' | 'cursor' | 'oneapi') + model name to UI family."""
+    """Map an owner ('codex' | 'claude' | 'gemini' | 'cursor' | 'oneapi') + model name to UI family."""
     if owner != "oneapi":
         return owner.title()
     words = model_words(name.rsplit("/", 1)[-1])

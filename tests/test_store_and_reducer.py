@@ -15,6 +15,7 @@ from ledger.common import DATA_DIR as REPO_DATA_DIR
 from ledger.common import PRICING_DATA_DIR
 from ledger.reducer import reduce_ledger
 from ledger.site import build_site, render_html
+from ledger.sources import antigravity as antigravity_src
 from ledger.sources import codex as codex_src
 from ledger.sources import cursor as cursor_src
 from ledger.sources import oneapi as oneapi_src
@@ -152,6 +153,100 @@ class StoreInvariantTests(unittest.TestCase):
             self.assertEqual(res_cur["status"], "stale")
             stored_cur = json.loads((data_dir / "accounts" / "cursor.json").read_text(encoding="utf-8"))
             self.assertEqual(len(stored_cur["daily"]), 1)
+
+    def test_antigravity_high_water_and_unified_gemini_list_pricing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data_dir = root / "data"
+            home = root / "home"
+            home.mkdir()
+
+            fake_ag = {
+                "daily": [{
+                    "date": "2026-12-21",
+                    "models": [
+                        {"model": "gemini-4-neon", "input": 1_000_000, "output": 100_000, "cache_read": 10_000_000, "cache_write": 0},
+                        {"model": "claude-opus-5-5", "input": 1_000_000, "output": 0, "cache_read": 0, "cache_write": 0},
+                    ],
+                }],
+                "scan_complete": True,
+                "scan_errors": {"unreadable_files": 0, "invalid_json_lines": 0, "invalid_timestamps": 0},
+            }
+            with mock.patch.object(antigravity_src, "collect_antigravity_daily", return_value=fake_ag):
+                res = update_machine_ledger(
+                    data_dir, machine_id="m1", hostname="m1.local", home=home,
+                    today="2026-12-21", now_iso="2026-12-21T12:00:00+08:00",
+                    skip_codex=True, skip_external=True,
+                )
+            self.assertTrue(res["changed"])
+
+            # Shrunk local scan must not lower stored Antigravity high-water totals.
+            shrunk_ag = {
+                "daily": [{"date": "2026-12-21", "models": [{"model": "gemini-4-neon", "input": 500, "output": 0, "cache_read": 0, "cache_write": 0}]}],
+                "scan_complete": True,
+                "scan_errors": {"unreadable_files": 0, "invalid_json_lines": 0, "invalid_timestamps": 0},
+            }
+            with mock.patch.object(antigravity_src, "collect_antigravity_daily", return_value=shrunk_ag):
+                res2 = update_machine_ledger(
+                    data_dir, machine_id="m1", hostname="m1.local", home=home,
+                    today="2026-12-21", now_iso="2026-12-21T13:00:00+08:00",
+                    skip_codex=True, skip_external=True,
+                )
+            self.assertFalse(res2["changed"])
+
+            # Combine with One API gateway Gemini (one priced model + one legacy unpriced gateway-only model).
+            _write_json(data_dir / "accounts" / "oneapi.json", {
+                "schema_version": 1, "accounting_version": 2, "timezone": "Asia/Shanghai",
+                "status": {"status": "fresh", "attempted_at": "2026-12-21T12:00:00+08:00", "last_success_at": "2026-12-21T12:00:00+08:00", "window_start": "2026-12-01", "window_end": "2026-12-21", "error": ""},
+                "daily": [{
+                    "date": "2026-12-21",
+                    "rows": [
+                        {"model": "gemini-4-neon", "source": "", "requests": 4, "input": 1_000_000, "output": 0, "cache_read": 0, "cache_write": 0, "quota": 250_000},
+                        {"model": "gemini-4-argon", "source": "", "requests": 2, "input": 500_000, "output": 0, "cache_read": 0, "cache_write": 0, "quota": 250_000},
+                    ],
+                }],
+            })
+            public_ledger, audit = reduce_ledger(data_dir, PRICING_DATA_DIR)
+
+        self.assertFalse(audit["summary"]["attentionRequired"], audit["alerts"])
+        self.assertEqual(public_ledger["sources"]["antigravity"]["status"], "fresh")
+        day_obj = public_ledger["days"][0]
+        by_key = {(m["family"], m["name"]): m for m in day_obj["models"]}
+        # gemini-4-neon: 2M input ($6) + 0.1M output ($1.50) + 10M cache_read ($1.50) = $9.00 list USD, gateway=1.0 CNY
+        neon = by_key[("Gemini", "gemini-4-neon")]
+        self.assertEqual(neon["tokens"], 12_100_000)
+        self.assertAlmostEqual(neon["cost"], 9.0)
+        self.assertAlmostEqual(neon["gateway"], 1.0)
+        self.assertEqual(neon["requests"], 4)
+        # gemini-4-argon: gateway-only legacy model falls back cleanly to gateway USD ($0.14) without alert
+        argon = by_key[("Gemini", "gemini-4-argon")]
+        self.assertAlmostEqual(argon["cost"], 0.14)
+        self.assertFalse(argon["unpriced"])
+        # Partner claude-opus-5-5 inside Antigravity routes into Claude at official Anthropic rate ($4/M input)
+        opus = by_key[("Claude", "claude-opus-5-5")]
+        self.assertAlmostEqual(opus["cost"], 4.0)
+        self.assertNotIn("requests", opus)
+
+    def test_unpriced_local_antigravity_gemini_raises_pricing_alert(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            data_dir = Path(tmp) / "data"
+            _write_json(data_dir / "machines" / "m1.json", {
+                "schema_version": 5, "machine_id": "m1", "hostname": "m1.local",
+                "timezone": "Asia/Shanghai", "collected_at": "2026-12-21T12:00:00+08:00",
+                "retired": False,
+                "codex": {"mutable_from": "2026-12-20", "scan_complete": True, "scan_errors": {}, "daily": []},
+                "antigravity": {
+                    "mutable_from": "2026-12-20", "scan_complete": False,
+                    "scan_errors": {"unreadable_files": 0, "invalid_json_lines": 1, "invalid_timestamps": 0},
+                    "daily": [{"date": "2026-12-21", "models": [{"model": "gemini-9-unknown", "input": 1000, "output": 100, "cache_read": 0, "cache_write": 0}]}],
+                },
+                "external": {},
+            })
+            public_ledger, audit = reduce_ledger(data_dir, PRICING_DATA_DIR)
+        self.assertTrue(audit["summary"]["attentionRequired"])
+        self.assertEqual(audit["summary"]["alertModels"], ["gemini-9-unknown"])
+        self.assertEqual(public_ledger["sources"]["antigravity"]["status"], "stale")
+        self.assertEqual(public_ledger["sources"]["antigravity"]["error"], "antigravity_scan_incomplete")
 
 
 class ReducerAccuracyAndDeterminismTests(unittest.TestCase):

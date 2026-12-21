@@ -9,7 +9,13 @@
       count: list.filter((x) => x.gateway != null).length,
     }
   }
-  const sourceNames = { codex: 'Codex', claude: 'Claude', cursor: 'Cursor', oneapi: 'One API' }
+  const sourceNames = {
+    codex: 'Codex',
+    antigravity: 'Antigravity',
+    claude: 'Claude',
+    cursor: 'Cursor',
+    oneapi: 'One API',
+  }
   const timezone = db.timezone || 'UTC'
   const clock = new Intl.DateTimeFormat('sv-SE', {
     timeZone: timezone,
@@ -48,7 +54,15 @@
     return { ...source, id, label: sourceNames[id] || id, window_end: end, status }
   })
   const affected = freshness.filter((s) => s.status !== 'Current')
-  const sourceOf = (family) => ({ Codex: 'codex', Claude: 'claude', Cursor: 'cursor' }[family] || 'oneapi')
+  const sourceOf = (family) =>
+    ({ Codex: 'codex', Claude: 'claude', Cursor: 'cursor' }[family] ||
+      (family === 'Gemini' && db.sources.antigravity ? 'antigravity' : 'oneapi'))
+  const sourcesOf = (family) =>
+    family === 'Codex'
+      ? ['codex', 'oneapi']
+      : family === 'Gemini' && db.sources.antigravity
+        ? ['antigravity', 'oneapi']
+        : [sourceOf(family)]
   function sourceNotice(source) {
     const success = localTime(source.last_success_at)
     const when = success && success.slice(0, 10) === captureDate ? success.slice(11) : success
@@ -56,8 +70,7 @@
       (when ? ' · last success ' + when : ' · no successful refresh')
   }
   function scopeAffected(source) {
-    if (state.family) return sourceOf(state.family) === source.id ||
-        (state.family === 'Codex' && source.id === 'oneapi')
+    if (state.family) return sourcesOf(state.family).includes(source.id)
     // No recorded usage in this window: the global stamp still reports the outage.
     return current.some(day => day.models.some(m =>
       (m.tokens || m.cost) && (sourceOf(m.family) === source.id ||

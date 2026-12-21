@@ -2,7 +2,7 @@
 """Unified CLI for collecting local/account usage ledgers and building the static site.
 
 Subcommands:
-  local     Update data/machines/<machine_id>.json from local Codex, OpenCode, and DSH logs.
+  local     Update data/machines/<machine_id>.json from local Codex, Antigravity, OpenCode, and DSH logs.
   accounts  Update data/accounts/cursor.json and data/accounts/oneapi.json (coordinator only).
   build     Deterministically reduce data/** into docs/ (usage.json, index.html, SVG cards).
 """
@@ -50,6 +50,7 @@ def _parser() -> argparse.ArgumentParser:
     p_local.add_argument("--pricing-dir", default=str(PRICING_DATA_DIR))
     p_local.add_argument("--timezone", default=os.environ.get("AI_USAGE_TIMEZONE", DEFAULT_TZ))
     p_local.add_argument("--skip-codex", action="store_true")
+    p_local.add_argument("--skip-antigravity", action="store_true")
     p_local.add_argument("--skip-external", action="store_true")
 
     p_acc = sub.add_parser("accounts", help="update data/accounts/cursor.json and oneapi.json")
@@ -93,6 +94,7 @@ def main(argv: list[str] | None = None) -> int:
             home=Path(args.home).expanduser(),
             pricing_dir=Path(args.pricing_dir).expanduser(),
             skip_codex=args.skip_codex,
+            skip_antigravity=args.skip_antigravity,
             skip_external=args.skip_external,
         )
         print(json.dumps(result, ensure_ascii=False, indent=2))

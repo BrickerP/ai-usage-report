@@ -787,6 +787,28 @@ def audit_usage(catalog: Catalog, payload: dict[str, Any], *, as_of: str | None 
                     problem = _pinned_rate_problem(rate, model)
                     if problem and (not _safe_money(model.get("cost")) or model.get("unpriced") is True):
                         unpriced_parts.append((tokens, problem, False))
+            elif family == "Gemini":
+                rate = catalog.resolve(raw, date_key)
+                if model.get("requests") is None:
+                    if rate is None:
+                        unpriced_parts.append((tokens, "known_unresolved" if unresolved_fresh else "missing_rate", unresolved_fresh))
+                    else:
+                        problem = _pinned_rate_problem(rate, model)
+                        if problem:
+                            unpriced_parts.append((tokens, problem, False))
+                else:
+                    external_tokens = min(_safe_tokens(model.get("externalTokens")), tokens)
+                    account_tokens = tokens - external_tokens
+                    if rate is not None:
+                        problem = _pinned_rate_problem(rate, model)
+                        if problem and (not _safe_money(model.get("cost")) or model.get("unpriced") is True):
+                            unpriced_parts.append((tokens, problem, False))
+                    elif model.get("unpriced") is True or not _safe_money(model.get("cost")):
+                        unpriced_parts.append((tokens, "known_unresolved" if unresolved_fresh else "missing_rate", unresolved_fresh))
+                    if external_tokens and model.get("external") is None:
+                        unpriced_parts.append((external_tokens, "missing_external_rate", False))
+                    if account_tokens and model.get("gateway") is None and not _safe_money(model.get("cost")):
+                        unpriced_parts.append((account_tokens, "missing_gateway_charge", False))
             elif model.get("requests") is not None:
                 external_tokens = min(_safe_tokens(model.get("externalTokens")), tokens)
                 account_tokens = tokens - external_tokens

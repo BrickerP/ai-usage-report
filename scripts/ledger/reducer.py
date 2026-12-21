@@ -184,8 +184,17 @@ def _compute_sources(
     tz = resolve_tz(timezone)
     active_machines = [m for m in machines if not m.get("retired")]
 
-    # Codex status across active Macs (weakest/oldest active Mac sets window_end).
-    if active_machines:
+    # Local machine sources across active Macs (weakest/oldest active Mac sets window_end).
+    def _local_source_status(field: str, incomplete_error: str) -> dict[str, Any]:
+        if not active_machines:
+            return {
+                "status": "fresh",
+                "attempted_at": "",
+                "last_success_at": "",
+                "window_end": reference_day,
+                "lag_days": 0,
+                "error": "",
+            }
         parsed_stamps: list[tuple[dt.datetime, str]] = []
         any_incomplete = False
         for m in active_machines:
@@ -193,38 +202,32 @@ def _compute_sources(
             parsed = parse_iso_timestamp(raw_ts, default_tz=tz)
             if parsed is not None:
                 parsed_stamps.append((parsed, parsed.astimezone(tz).isoformat(timespec="seconds")))
-            codex_meta = m.get("codex") if isinstance(m.get("codex"), dict) else {}
-            if codex_meta.get("scan_complete") is False:
+            meta = m.get(field) if isinstance(m.get(field), dict) else {}
+            if meta.get("scan_complete") is False:
                 any_incomplete = True
         if parsed_stamps:
             oldest_dt, oldest_iso = min(parsed_stamps, key=lambda pair: pair[0])
-            codex_window_end = oldest_dt.astimezone(tz).date().isoformat()
+            window_end = oldest_dt.astimezone(tz).date().isoformat()
         else:
             oldest_iso = ""
-            codex_window_end = ""
-        codex_lag = _lag_days(reference_day, codex_window_end)
-        codex_status = (
+            window_end = ""
+        lag = _lag_days(reference_day, window_end)
+        status = (
             "stale"
-            if (any_incomplete or not codex_window_end or (codex_lag is not None and codex_lag > 0))
+            if (any_incomplete or not window_end or (lag is not None and lag > 0))
             else "fresh"
         )
-        codex_source = {
-            "status": codex_status,
+        return {
+            "status": status,
             "attempted_at": oldest_iso,
             "last_success_at": oldest_iso,
-            "window_end": codex_window_end,
-            "lag_days": codex_lag,
-            "error": "codex_scan_incomplete" if any_incomplete else "",
+            "window_end": window_end,
+            "lag_days": lag,
+            "error": incomplete_error if any_incomplete else "",
         }
-    else:
-        codex_source = {
-            "status": "fresh",
-            "attempted_at": "",
-            "last_success_at": "",
-            "window_end": reference_day,
-            "lag_days": 0,
-            "error": "",
-        }
+
+    codex_source = _local_source_status("codex", "codex_scan_incomplete")
+    antigravity_source = _local_source_status("antigravity", "antigravity_scan_incomplete")
 
     def _normalize_account_status(account: dict[str, Any] | None, *, include_last_event: bool = False) -> dict[str, Any]:
         st = account.get("status") if isinstance(account, dict) and isinstance(account.get("status"), dict) else {}
@@ -250,6 +253,7 @@ def _compute_sources(
     cursor_source = _normalize_account_status(cursor, include_last_event=True)
     return {
         "codex": codex_source,
+        "antigravity": antigravity_source,
         "claude": claude_source,
         "cursor": cursor_source,
         "oneapi": oneapi_source,
@@ -271,54 +275,91 @@ def reduce_ledger(
     cursor = load_account_ledger(data_dir, "cursor")
     claude_legacy = load_account_ledger(data_dir, "claude-legacy")
 
-    # 1. Local Codex per (date, model) across all machines (active + retired) + legacy residuals.
+    # 1. Local Codex + Antigravity per (date, model) across all machines (active + retired).
     local_codex: dict[str, dict[str, dict[str, Any]]] = defaultdict(dict)
+    local_claude: dict[str, dict[str, dict[str, Any]]] = defaultdict(dict)
+    local_gemini: dict[str, dict[str, dict[str, Any]]] = defaultdict(dict)
+    local_other: dict[str, dict[str, dict[str, Any]]] = defaultdict(dict)
     legacy_residuals: dict[str, float] = defaultdict(float)
+
+    def _add_local_entry(
+        bucket: dict[str, dict[str, dict[str, Any]]],
+        day: str,
+        name: str,
+        item: dict[str, Any],
+        *,
+        track_reasoning: bool = False,
+    ) -> None:
+        acc = bucket[day].setdefault(
+            name,
+            {
+                "input": 0,
+                "output": 0,
+                "cache_read": 0,
+                "cache_write": 0,
+                "reasoning": 0,
+                "has_reasoning": False,
+                "reasoning_partial": False,
+            },
+        )
+        acc["input"] += nonneg_int(item.get("input"))
+        acc["output"] += nonneg_int(item.get("output"))
+        acc["cache_read"] += nonneg_int(item.get("cache_read"))
+        acc["cache_write"] += nonneg_int(item.get("cache_write"))
+        if track_reasoning:
+            if item.get("reasoning") is not None:
+                acc["reasoning"] += nonneg_int(item.get("reasoning"))
+                acc["has_reasoning"] = True
+            elif nonneg_int(item.get("output")) > 0:
+                acc["reasoning_partial"] = True
+            if item.get("reasoning_partial"):
+                acc["reasoning_partial"] = True
+
     for machine in machines:
         codex_block = machine.get("codex")
-        if not isinstance(codex_block, dict):
-            continue
-        for day_entry in codex_block.get("daily") or []:
-            if not isinstance(day_entry, dict):
-                continue
-            day = valid_iso_date(day_entry.get("date"))
-            if not day:
-                continue
-            for item in day_entry.get("models") or []:
-                if not isinstance(item, dict):
+        if isinstance(codex_block, dict):
+            for day_entry in codex_block.get("daily") or []:
+                if not isinstance(day_entry, dict):
                     continue
-                name = str(item.get("model") or "").strip()
-                if not name:
+                day = valid_iso_date(day_entry.get("date"))
+                if not day:
                     continue
-                if name == LEGACY_RESIDUAL_MODEL and _row_tokens(item) == 0:
-                    legacy_residuals[day] += safe_float(item.get("legacy_cost"))
+                for item in day_entry.get("models") or []:
+                    if not isinstance(item, dict):
+                        continue
+                    name = str(item.get("model") or "").strip()
+                    if not name:
+                        continue
+                    if name == LEGACY_RESIDUAL_MODEL and _row_tokens(item) == 0:
+                        legacy_residuals[day] += safe_float(item.get("legacy_cost"))
+                        continue
+                    if _row_tokens(item) <= 0:
+                        continue
+                    _add_local_entry(local_codex, day, name, item, track_reasoning=True)
+
+        ag_block = machine.get("antigravity")
+        if isinstance(ag_block, dict):
+            for day_entry in ag_block.get("daily") or []:
+                if not isinstance(day_entry, dict):
                     continue
-                tokens = _row_tokens(item)
-                if tokens <= 0:
+                day = valid_iso_date(day_entry.get("date"))
+                if not day:
                     continue
-                acc = local_codex[day].setdefault(
-                    name,
-                    {
-                        "input": 0,
-                        "output": 0,
-                        "cache_read": 0,
-                        "cache_write": 0,
-                        "reasoning": 0,
-                        "has_reasoning": False,
-                        "reasoning_partial": False,
-                    },
-                )
-                acc["input"] += nonneg_int(item.get("input"))
-                acc["output"] += nonneg_int(item.get("output"))
-                acc["cache_read"] += nonneg_int(item.get("cache_read"))
-                acc["cache_write"] += nonneg_int(item.get("cache_write"))
-                if item.get("reasoning") is not None:
-                    acc["reasoning"] += nonneg_int(item.get("reasoning"))
-                    acc["has_reasoning"] = True
-                elif nonneg_int(item.get("output")) > 0:
-                    acc["reasoning_partial"] = True
-                if item.get("reasoning_partial"):
-                    acc["reasoning_partial"] = True
+                for item in day_entry.get("models") or []:
+                    if not isinstance(item, dict):
+                        continue
+                    name = canonical_gateway_name(item.get("model"))
+                    if not name or _row_tokens(item) <= 0:
+                        continue
+                    owner = classify_gateway_owner(name)
+                    if owner == "codex":
+                        _add_local_entry(local_codex, day, name, item, track_reasoning=True)
+                    elif owner == "claude":
+                        _add_local_entry(local_claude, day, name, item)
+                    elif owner == "gemini":
+                        _add_local_entry(local_gemini, day, name, item)
+                    else:
+                        _add_local_entry(local_other, day, name, item)
 
     # 2. Primary gateway rows from data/accounts/oneapi.json.
     primary_by_day: dict[str, list[dict[str, Any]]] = {}
@@ -412,7 +453,13 @@ def reduce_ledger(
             cursor_by_day[row["date"]] = row
 
     all_dates = sorted(
-        set(local_codex) | set(gateway_by_day) | set(claude_legacy_by_day) | set(cursor_by_day)
+        set(local_codex)
+        | set(local_claude)
+        | set(local_gemini)
+        | set(local_other)
+        | set(gateway_by_day)
+        | set(claude_legacy_by_day)
+        | set(cursor_by_day)
     )
     gateway_start = min(gateway_by_day) if gateway_by_day else None
 
@@ -463,121 +510,143 @@ def reduce_ledger(
         day_output = 0
         day_complete = True
 
-        # --- Codex (local + gateway combined, preserving unmixed cache_write) ---
-        local_day = local_codex.get(day, {})
         gw_day = gateway_by_day.get(day, {})
-        codex_names = sorted(
-            set(local_day) | {name for (owner, name) in gw_day if owner == "codex"}
+
+        def _reduce_owned_family(
+            family: str,
+            owner: str,
+            local_day: dict[str, dict[str, Any]],
+            *,
+            allow_gateway_usd_fallback: bool,
+            include_reasoning: bool = False,
+        ) -> tuple[list[dict[str, Any]], int]:
+            nonlocal audit_records, audit_tokens, audit_unpriced, day_input, day_output
+            names = sorted(
+                set(local_day) | {name for (gw_owner, name) in gw_day if gw_owner == owner}
+            )
+            emitted: list[dict[str, Any]] = []
+            unpriced_count = 0
+            for name in names:
+                loc = local_day.get(name)
+                gw = gw_day.get((owner, name))
+                inp = (loc["input"] if loc else 0) + (gw["input"] if gw else 0)
+                outp = (loc["output"] if loc else 0) + (gw["output"] if gw else 0)
+                cr = (loc["cache_read"] if loc else 0) + (gw["cache_read"] if gw else 0)
+                cw = (loc["cache_write"] if loc else 0) + (gw["cache_write"] if gw else 0)
+                tokens = inp + outp + cr + cw
+                if tokens <= 0:
+                    continue
+                cache = cr + cw
+                local_tokens = (
+                    loc["input"] + loc["output"] + loc["cache_read"] + loc["cache_write"]
+                    if loc
+                    else 0
+                )
+
+                cost_usd, _entry, rate_problem = catalog.price_tokens(
+                    name,
+                    day,
+                    input_tokens=inp,
+                    output_tokens=outp,
+                    cache_read=cr,
+                    cache_write=cw,
+                )
+                canonical = catalog.canonical(name)
+                unresolved_fresh = canonical in catalog.unresolved and catalog.resolve(canonical, day) is None
+
+                gw_cny: float | None = None
+                ext_cny: float | None = None
+                unpriced = False
+                unpriced_parts: list[tuple[int, str, bool]] = []
+
+                if gw is not None:
+                    if gw["primary_requests"] > 0 or gw["primary_tokens"] > 0:
+                        gw_cny = quota_to_cny(gw["primary_quota"])
+                    if gw["external_unpriced"]:
+                        ext_cny = None
+                        unpriced = True
+                        unpriced_parts.append((gw["external_tokens"], "missing_external_rate", False))
+                    else:
+                        ext_cny = quota_to_cny(gw["external_quota"])
+
+                if cost_usd is not None:
+                    final_cost = cost_usd
+                else:
+                    if allow_gateway_usd_fallback and gw is not None and not gw["external_unpriced"]:
+                        final_cost = quota_to_usd(gw["primary_quota"] + gw["external_quota"])
+                    else:
+                        final_cost = 0.0
+                    reason = (
+                        "known_unresolved"
+                        if (rate_problem == "missing_rate" and unresolved_fresh)
+                        else (rate_problem or "missing_rate")
+                    )
+                    if not allow_gateway_usd_fallback:
+                        unpriced = True
+                        unpriced_parts.append((tokens, reason, reason == "known_unresolved"))
+                    elif local_tokens > 0 or gw is None:
+                        unpriced = True
+                        unpriced_parts.append(
+                            (local_tokens if local_tokens > 0 else tokens, reason, reason == "known_unresolved")
+                        )
+
+                if unpriced:
+                    unpriced_count += 1
+
+                audit_records += 1
+                audit_tokens += tokens
+                if unpriced_parts:
+                    part_total = min(tokens, sum(p[0] for p in unpriced_parts))
+                    audit_unpriced += part_total
+                    for count, reason, allowlisted in unpriced_parts:
+                        record_gap(day, name, canonical, reason, tokens, count, allowlisted)
+
+                reasoning: int | None = None
+                reasoning_partial = False
+                if include_reasoning and loc and loc["has_reasoning"]:
+                    reasoning = loc["reasoning"]
+                    if reasoning > outp:
+                        raise ValueError(f"reasoning exceeds output on {day} for {name}")
+                    if loc["reasoning_partial"] or (gw is not None and gw["output"] > 0):
+                        reasoning_partial = True
+
+                model_entry: dict[str, Any] = {
+                    "family": family,
+                    "name": name,
+                    "tokens": tokens,
+                    "cost": final_cost,
+                    "cache": cache,
+                    "input": inp,
+                    "output": outp,
+                    "cacheRead": cr,
+                    "cacheWrite": cw,
+                    "unpriced": unpriced,
+                    "gateway": gw_cny,
+                    "external": ext_cny,
+                    "reasoning": reasoning,
+                }
+                if gw is not None:
+                    model_entry["requests"] = gw["requests"]
+                if reasoning_partial:
+                    model_entry["reasoningPartial"] = True
+
+                by_family_cache[family] = by_family_cache.get(family, 0) + cache
+                by_family_cache_write[family] = by_family_cache_write.get(family, 0) + cw
+                day_input += inp
+                day_output += outp
+                emitted.append(model_entry)
+
+            emitted.sort(key=lambda m: (-m["tokens"], m["name"]))
+            return emitted, unpriced_count
+
+        # --- Codex (local + gateway combined, preserving unmixed cache_write) ---
+        codex_models_day, codex_unpriced_count = _reduce_owned_family(
+            "Codex",
+            "codex",
+            local_codex.get(day, {}),
+            allow_gateway_usd_fallback=True,
+            include_reasoning=True,
         )
-        codex_models_day: list[dict[str, Any]] = []
-        codex_unpriced_count = 0
-        for name in codex_names:
-            loc = local_day.get(name)
-            gw = gw_day.get(("codex", name))
-            inp = (loc["input"] if loc else 0) + (gw["input"] if gw else 0)
-            outp = (loc["output"] if loc else 0) + (gw["output"] if gw else 0)
-            cr = (loc["cache_read"] if loc else 0) + (gw["cache_read"] if gw else 0)
-            cw = (loc["cache_write"] if loc else 0) + (gw["cache_write"] if gw else 0)
-            tokens = inp + outp + cr + cw
-            if tokens <= 0:
-                continue
-            cache = cr + cw
-            local_tokens = (
-                loc["input"] + loc["output"] + loc["cache_read"] + loc["cache_write"]
-                if loc
-                else 0
-            )
-
-            cost_usd, _entry, rate_problem = catalog.price_tokens(
-                name,
-                day,
-                input_tokens=inp,
-                output_tokens=outp,
-                cache_read=cr,
-                cache_write=cw,
-            )
-            canonical = catalog.canonical(name)
-            unresolved_fresh = canonical in catalog.unresolved and catalog.resolve(canonical, day) is None
-
-            gw_cny: float | None = None
-            ext_cny: float | None = None
-            unpriced = False
-            unpriced_parts: list[tuple[int, str, bool]] = []
-
-            if gw is not None:
-                if gw["primary_requests"] > 0 or gw["primary_tokens"] > 0:
-                    gw_cny = quota_to_cny(gw["primary_quota"])
-                if gw["external_unpriced"]:
-                    ext_cny = None
-                    unpriced = True
-                    unpriced_parts.append((gw["external_tokens"], "missing_external_rate", False))
-                else:
-                    ext_cny = quota_to_cny(gw["external_quota"])
-
-            if cost_usd is not None:
-                final_cost = cost_usd
-            else:
-                # No list price in catalog.
-                if gw is not None and not gw["external_unpriced"]:
-                    final_cost = quota_to_usd(gw["primary_quota"] + gw["external_quota"])
-                else:
-                    final_cost = 0.0
-                if local_tokens > 0:
-                    unpriced = True
-                    reason = "known_unresolved" if (rate_problem == "missing_rate" and unresolved_fresh) else (rate_problem or "missing_rate")
-                    unpriced_parts.append((local_tokens, reason, reason == "known_unresolved"))
-                elif gw is None:
-                    unpriced = True
-                    reason = "known_unresolved" if (rate_problem == "missing_rate" and unresolved_fresh) else (rate_problem or "missing_rate")
-                    unpriced_parts.append((tokens, reason, reason == "known_unresolved"))
-
-            if unpriced:
-                codex_unpriced_count += 1
-
-            audit_records += 1
-            audit_tokens += tokens
-            if unpriced_parts:
-                part_total = min(tokens, sum(p[0] for p in unpriced_parts))
-                audit_unpriced += part_total
-                for count, reason, allowlisted in unpriced_parts:
-                    record_gap(day, name, canonical, reason, tokens, count, allowlisted)
-
-            reasoning: int | None = None
-            reasoning_partial = False
-            if loc and loc["has_reasoning"]:
-                reasoning = loc["reasoning"]
-                if reasoning > outp:
-                    raise ValueError(f"reasoning exceeds output on {day} for {name}")
-                if loc["reasoning_partial"] or (gw is not None and gw["output"] > 0):
-                    reasoning_partial = True
-
-            model_entry: dict[str, Any] = {
-                "family": "Codex",
-                "name": name,
-                "tokens": tokens,
-                "cost": final_cost,
-                "cache": cache,
-                "input": inp,
-                "output": outp,
-                "cacheRead": cr,
-                "cacheWrite": cw,
-                "unpriced": unpriced,
-                "gateway": gw_cny,
-                "external": ext_cny,
-                "reasoning": reasoning,
-            }
-            if gw is not None:
-                model_entry["requests"] = gw["requests"]
-            if reasoning_partial:
-                model_entry["reasoningPartial"] = True
-
-            by_family_cache["Codex"] += cache
-            by_family_cache_write["Codex"] += cw
-            day_input += inp
-            day_output += outp
-            codex_models_day.append(model_entry)
-
-        codex_models_day.sort(key=lambda m: (-m["tokens"], m["name"]))
         if codex_unpriced_count > 0 and legacy_residuals.get(day, 0.0) > 1e-9:
             codex_models_day.append(
                 {
@@ -598,12 +667,15 @@ def reduce_ledger(
             )
         models_out.extend(codex_models_day)
 
-        # --- Claude (pre-gateway legacy OR gateway) ---
+        # --- Claude (pre-gateway legacy OR local Antigravity + gateway combined) ---
         claude_legacy_day = claude_legacy_by_day.get(day)
-        gw_claude_names = sorted(name for (owner, name) in gw_day if owner == "claude")
+        claude_local_day = local_claude.get(day, {})
+        has_live_claude = bool(claude_local_day) or any(
+            owner == "claude" for (owner, _name) in gw_day
+        )
         has_legacy_claude = False
         claude_models_day: list[dict[str, Any]] = []
-        if claude_legacy_day is not None and not gw_claude_names:
+        if claude_legacy_day is not None and not has_live_claude:
             has_legacy_claude = True
             c_inp = nonneg_int(claude_legacy_day.get("input"))
             c_out = nonneg_int(claude_legacy_day.get("output"))
@@ -638,72 +710,24 @@ def reduce_ledger(
                         "reasoning": None,
                     }
                 )
-        for name in gw_claude_names:
-            gw = gw_day[("claude", name)]
-            inp, outp, cr, cw = gw["input"], gw["output"], gw["cache_read"], gw["cache_write"]
-            tokens = inp + outp + cr + cw
-            if tokens <= 0:
-                continue
-            cache = cr + cw
-            cost_usd, _entry, rate_problem = catalog.price_tokens(
-                name,
-                day,
-                input_tokens=inp,
-                output_tokens=outp,
-                cache_read=cr,
-                cache_write=cw,
+            claude_models_day.sort(key=lambda m: (-m["tokens"], m["name"]))
+        else:
+            claude_models_day, _ = _reduce_owned_family(
+                "Claude",
+                "claude",
+                claude_local_day,
+                allow_gateway_usd_fallback=False,
             )
-            canonical = catalog.canonical(name)
-            unresolved_fresh = canonical in catalog.unresolved and catalog.resolve(canonical, day) is None
-            gw_cny = (
-                quota_to_cny(gw["primary_quota"])
-                if (gw["primary_requests"] > 0 or gw["primary_tokens"] > 0)
-                else None
-            )
-            ext_cny = None if gw["external_unpriced"] else quota_to_cny(gw["external_quota"])
-            unpriced = gw["external_unpriced"]
-
-            audit_records += 1
-            audit_tokens += tokens
-            unpriced_parts = []
-            if cost_usd is not None:
-                final_cost = cost_usd
-            else:
-                final_cost = 0.0
-                unpriced = True
-                reason = "known_unresolved" if (rate_problem == "missing_rate" and unresolved_fresh) else (rate_problem or "missing_rate")
-                unpriced_parts.append((tokens, reason, reason == "known_unresolved"))
-            if gw["external_unpriced"]:
-                unpriced_parts.append((gw["external_tokens"], "missing_external_rate", False))
-            if unpriced_parts:
-                audit_unpriced += min(tokens, sum(p[0] for p in unpriced_parts))
-                for count, reason, allowlisted in unpriced_parts:
-                    record_gap(day, name, canonical, reason, tokens, count, allowlisted)
-
-            by_family_cache["Claude"] += cache
-            by_family_cache_write["Claude"] += cw
-            day_input += inp
-            day_output += outp
-            claude_models_day.append(
-                {
-                    "family": "Claude",
-                    "name": name,
-                    "tokens": tokens,
-                    "cost": final_cost,
-                    "cache": cache,
-                    "input": inp,
-                    "output": outp,
-                    "cacheRead": cr,
-                    "cacheWrite": cw,
-                    "unpriced": unpriced,
-                    "gateway": gw_cny,
-                    "external": ext_cny,
-                    "reasoning": None,
-                    "requests": gw["requests"],
-                }
-            )
-        claude_models_day.sort(key=lambda m: (-m["tokens"], m["name"]))
         models_out.extend(claude_models_day)
+
+        # --- Gemini (local Antigravity + One API gateway combined, unified list pricing) ---
+        gemini_models_day, _ = _reduce_owned_family(
+            "Gemini",
+            "gemini",
+            local_gemini.get(day, {}),
+            allow_gateway_usd_fallback=True,
+        )
+        models_out.extend(gemini_models_day)
 
         # --- Cursor ---
         cursor_day = cursor_by_day.get(day)
@@ -756,63 +780,103 @@ def reduce_ledger(
         cursor_models_day.sort(key=lambda m: (-m["tokens"], m["name"]))
         models_out.extend(cursor_models_day)
 
-        # --- One API non-Codex/Claude models (DeepSeek, MiniMax, Kimi, GLM, ERNIE, Grok, Gemini, Other) ---
+        # --- Other models (One API residual families + any non-owned local Antigravity models) ---
+        other_local_day = local_other.get(day, {})
+        oneapi_names = sorted(
+            set(other_local_day) | {name for (owner, name) in gw_day if owner == "oneapi"}
+        )
         oneapi_models_day: list[dict[str, Any]] = []
-        for (owner, name) in sorted(gw_day):
-            if owner != "oneapi":
-                continue
-            gw = gw_day[(owner, name)]
-            inp, outp, cr, cw = gw["input"], gw["output"], gw["cache_read"], gw["cache_write"]
+        for name in oneapi_names:
+            loc = other_local_day.get(name)
+            gw = gw_day.get(("oneapi", name))
+            inp = (loc["input"] if loc else 0) + (gw["input"] if gw else 0)
+            outp = (loc["output"] if loc else 0) + (gw["output"] if gw else 0)
+            cr = (loc["cache_read"] if loc else 0) + (gw["cache_read"] if gw else 0)
+            cw = (loc["cache_write"] if loc else 0) + (gw["cache_write"] if gw else 0)
             tokens = inp + outp + cr + cw
             if tokens <= 0:
                 continue
             cache = cr + cw
             family = ledger_family("oneapi", name)
+            local_tokens = (
+                loc["input"] + loc["output"] + loc["cache_read"] + loc["cache_write"]
+                if loc
+                else 0
+            )
             gw_cny = (
                 quota_to_cny(gw["primary_quota"])
-                if (gw["primary_requests"] > 0 or gw["primary_tokens"] > 0)
+                if gw is not None and (gw["primary_requests"] > 0 or gw["primary_tokens"] > 0)
                 else None
             )
-            ext_cny = None if gw["external_unpriced"] else quota_to_cny(gw["external_quota"])
-            unpriced = gw["external_unpriced"]
-            cost_usd = quota_to_usd(gw["primary_quota"] + gw["external_quota"])
+            ext_cny = (
+                None
+                if gw is None or gw["external_unpriced"]
+                else quota_to_cny(gw["external_quota"])
+            )
+            unpriced = bool(gw and gw["external_unpriced"])
+            unpriced_parts: list[tuple[int, str, bool]] = []
+            canonical = catalog.canonical(name)
+            if gw is not None and gw["external_unpriced"]:
+                unpriced_parts.append((gw["external_tokens"], "missing_external_rate", False))
+
+            if local_tokens > 0:
+                cost_usd, _entry, rate_problem = catalog.price_tokens(
+                    name,
+                    day,
+                    input_tokens=inp,
+                    output_tokens=outp,
+                    cache_read=cr,
+                    cache_write=cw,
+                )
+                unresolved_fresh = canonical in catalog.unresolved and catalog.resolve(canonical, day) is None
+                if cost_usd is not None:
+                    final_cost = cost_usd
+                else:
+                    final_cost = (
+                        quota_to_usd(gw["primary_quota"] + gw["external_quota"])
+                        if gw is not None and not gw["external_unpriced"]
+                        else 0.0
+                    )
+                    unpriced = True
+                    reason = (
+                        "known_unresolved"
+                        if (rate_problem == "missing_rate" and unresolved_fresh)
+                        else (rate_problem or "missing_rate")
+                    )
+                    unpriced_parts.append((local_tokens, reason, reason == "known_unresolved"))
+            else:
+                assert gw is not None
+                final_cost = quota_to_usd(gw["primary_quota"] + gw["external_quota"])
 
             audit_records += 1
             audit_tokens += tokens
-            if gw["external_unpriced"]:
-                audit_unpriced += gw["external_tokens"]
-                record_gap(
-                    day,
-                    name,
-                    catalog.canonical(name),
-                    "missing_external_rate",
-                    tokens,
-                    gw["external_tokens"],
-                    False,
-                )
+            if unpriced_parts:
+                audit_unpriced += min(tokens, sum(p[0] for p in unpriced_parts))
+                for count, reason, allowlisted in unpriced_parts:
+                    record_gap(day, name, canonical, reason, tokens, count, allowlisted)
 
             by_family_cache[family] = by_family_cache.get(family, 0) + cache
             by_family_cache_write[family] = by_family_cache_write.get(family, 0) + cw
             day_input += inp
             day_output += outp
-            oneapi_models_day.append(
-                {
-                    "family": family,
-                    "name": name,
-                    "tokens": tokens,
-                    "cost": cost_usd,
-                    "cache": cache,
-                    "input": inp,
-                    "output": outp,
-                    "cacheRead": cr,
-                    "cacheWrite": cw,
-                    "unpriced": unpriced,
-                    "gateway": gw_cny,
-                    "external": ext_cny,
-                    "reasoning": None,
-                    "requests": gw["requests"],
-                }
-            )
+            entry: dict[str, Any] = {
+                "family": family,
+                "name": name,
+                "tokens": tokens,
+                "cost": final_cost,
+                "cache": cache,
+                "input": inp,
+                "output": outp,
+                "cacheRead": cr,
+                "cacheWrite": cw,
+                "unpriced": unpriced,
+                "gateway": gw_cny,
+                "external": ext_cny,
+                "reasoning": None,
+            }
+            if gw is not None:
+                entry["requests"] = gw["requests"]
+            oneapi_models_day.append(entry)
         oneapi_models_day.sort(key=lambda m: (-m["tokens"], m["name"]))
         models_out.extend(oneapi_models_day)
 

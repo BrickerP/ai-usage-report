@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import html
 import json
 import os
 import re
@@ -39,7 +40,8 @@ from ledger.reducer import reduce_ledger
 
 OPENAI_URL = "https://developers.openai.com/api/docs/pricing.md"
 ANTHROPIC_URL = "https://platform.claude.com/docs/en/about-claude/pricing.md"
-SOURCES = {"openai": OPENAI_URL, "anthropic": ANTHROPIC_URL}
+GOOGLE_URL = "https://aistudio.google.com/docs/pricing.md.txt"
+SOURCES = {"openai": OPENAI_URL, "anthropic": ANTHROPIC_URL, "google": GOOGLE_URL}
 
 
 def fetch_text(url: str, timeout: float = 30.0) -> str:
@@ -201,9 +203,176 @@ def parse_anthropic(text: str) -> dict[str, dict[str, Any]]:
     return parsed
 
 
-def parse_official(pages: dict[str, str]) -> dict[str, dict[str, Any]]:
+_HTML_TAG_RE = re.compile(r"</?[a-zA-Z][^>]*>")
+_THROUGH_DATE_RE = re.compile(r"\bthrough\s+([A-Z][a-z]+\s+\d{1,2},\s+\d{4})\b")
+_STARTING_DATE_RE = re.compile(r"\b(?:starting|from)\s+([A-Z][a-z]+\s+\d{1,2},\s+\d{4})\b")
+_NON_TEXT_MODALITY_RE = re.compile(r"\((?:audio|images?|video)\)", re.IGNORECASE)
+_AUX_PRICE_TERMS = (
+    "storage price",
+    "per hour",
+    "per image",
+    "per 1k",
+    "per 2k",
+    "per 4k",
+    "per 8k",
+    "per 10s",
+    "equivalent to",
+    "per min",
+    "per second",
+    "per frame",
+)
+
+
+def _strip_html(raw: str) -> str:
+    text = re.sub(r"<br\s*/?>", "\n", raw, flags=re.IGNORECASE)
+    text = _HTML_TAG_RE.sub("", text)
+    return html.unescape(text)
+
+
+def _parse_month_day_year(text: str) -> dt.date | None:
+    try:
+        return dt.datetime.strptime(text.strip(), "%B %d, %Y").date()
+    except ValueError:
+        return None
+
+
+def _parse_google_usd_cell(cell_html: str, target_date: dt.date) -> float | None:
+    cleaned = _strip_html(cell_html)
+    raw_lines = [line.strip() for line in re.split(r"(?:\r?\n|\\{2,})", cleaned) if line.strip()]
+    candidates: list[str] = []
+    for line in raw_lines:
+        lower = line.lower()
+        if "$" not in line:
+            continue
+        if any(term in lower for term in _AUX_PRICE_TERMS):
+            continue
+        if _NON_TEXT_MODALITY_RE.search(lower) and "text" not in lower:
+            continue
+        candidates.append(line)
+    if not candidates:
+        return None
+
+    # Prefer short-context tier (prompts <= 200k) when prompt-length tiers exist.
+    short_tier = [line for line in candidates if "<=" in line or "≤" in line]
+    if short_tier:
+        candidates = short_tier
+    else:
+        non_long = [line for line in candidates if not re.search(r"(?:prompts?\s*)?>\s*\d", line, re.IGNORECASE)]
+        if non_long:
+            candidates = non_long
+
+    scheduled_starting: list[tuple[dt.date, float]] = []
+    scheduled_through: list[tuple[dt.date, float]] = []
+    has_schedule = False
+    for line in candidates:
+        value = _parse_usd(line)
+        if value is None:
+            continue
+        m_start = _STARTING_DATE_RE.search(line)
+        m_through = _THROUGH_DATE_RE.search(line)
+        if m_start or m_through:
+            has_schedule = True
+            if m_start:
+                start_d = _parse_month_day_year(m_start.group(1))
+                if start_d and target_date >= start_d:
+                    scheduled_starting.append((start_d, value))
+            if m_through:
+                end_d = _parse_month_day_year(m_through.group(1))
+                if end_d and target_date <= end_d:
+                    scheduled_through.append((end_d, value))
+
+    if has_schedule:
+        if scheduled_starting:
+            return max(scheduled_starting, key=lambda pair: pair[0])[1]
+        if scheduled_through:
+            return min(scheduled_through, key=lambda pair: pair[0])[1]
+        return None
+
+    for line in candidates:
+        value = _parse_usd(line)
+        if value is not None:
+            return value
+    return None
+
+
+def parse_google(text: str, *, as_of: str | None = None) -> dict[str, dict[str, Any]]:
+    """Extract Standard Paid Tier short-context text-token rates from Google AI Studio pricing markdown."""
+    target_date = dt.date.fromisoformat(as_of) if as_of else dt.date.fromisoformat(utc_today())
     parsed: dict[str, dict[str, Any]] = {}
-    for provider, parser in (("openai", parse_openai), ("anthropic", parse_anthropic)):
+    for section in re.split(r"(?m)^(?=## )", text):
+        lines = section.splitlines()
+        if not lines:
+            continue
+        heading = re.match(r"^##\s+.*?\s*\{#([a-z0-9._-]+)\}\s*$", lines[0].strip())
+        if not heading:
+            continue
+        slug = heading.group(1).strip().lower()
+        backtick = re.search(r"\*\[`([a-z0-9._-]+)`\]", "\n".join(lines[:8]))
+        raw_model = backtick.group(1).strip().lower() if backtick else slug
+
+        std_match = re.search(r"(?m)^Standard\s*$", section)
+        if not std_match:
+            continue
+        after_std = section[std_match.end() :]
+        tier_end = re.search(r"(?m)^(?:Batch|Flex|Priority)\s*$", after_std)
+        std_block = after_std[: tier_end.start()] if tier_end else after_std
+        table_match = re.search(r"<table\b[^>]*>(.*?)</table>", std_block, re.DOTALL | re.IGNORECASE)
+        if not table_match:
+            continue
+
+        row_htmls = re.findall(r"<tr\b[^>]*>(.*?)</tr>", table_match.group(1), re.DOTALL | re.IGNORECASE)
+        paid_col: int | None = None
+        rates: dict[str, float] = {}
+        for row_html in row_htmls:
+            cells = re.findall(r"<t[hd]\b[^>]*>(.*?)</t[hd]>", row_html, re.DOTALL | re.IGNORECASE)
+            if not cells:
+                continue
+            if paid_col is None:
+                headers = [re.sub(r"\s+", " ", _strip_html(cell)).strip().lower() for cell in cells]
+                for idx, header in enumerate(headers):
+                    if "paid tier" in header and ("per 1m tokens" in header or "usd" in header):
+                        paid_col = idx
+                        break
+                continue
+            if len(cells) <= paid_col:
+                continue
+            feat = re.sub(r"\s+", " ", _strip_html(cells[0])).strip().lower()
+            rate_key: str | None = None
+            if feat.startswith("input price"):
+                rate_key = "input"
+            elif feat.startswith("output price"):
+                rate_key = "output"
+            elif feat.startswith("context caching price") or feat.startswith("cache read"):
+                rate_key = "cache_read"
+            elif "cache write" in feat or "cache creation" in feat:
+                rate_key = "cache_create"
+            if rate_key is None or rate_key in rates:
+                continue
+            value = _parse_google_usd_cell(cells[paid_col], target_date)
+            if value is not None:
+                rates[rate_key] = value
+
+        if "input" in rates and "output" in rates:
+            parsed[raw_model] = {
+                "provider": "google",
+                "raw_model": raw_model,
+                "rates_per_million": rates,
+                "basis": "standard-paid-tier-short-context",
+                "source_url": GOOGLE_URL,
+            }
+    if not parsed:
+        raise PricingLedgerError("Google pricing markdown: no Standard pricing table parsed")
+    return parsed
+
+
+def parse_official(pages: dict[str, str], *, as_of: str | None = None) -> dict[str, dict[str, Any]]:
+    parsed: dict[str, dict[str, Any]] = {}
+    parsers: tuple[tuple[str, Any], ...] = (
+        ("openai", lambda text: parse_openai(text)),
+        ("anthropic", lambda text: parse_anthropic(text)),
+        ("google", lambda text: parse_google(text, as_of=as_of)),
+    )
+    for provider, parser in parsers:
         if provider not in pages:
             continue
         for raw, observation in parser(pages[provider]).items():
@@ -399,7 +568,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--apply", action="store_true", help="append clear additions/updates (default is report only)")
     parser.add_argument("--publish", action="store_true", help="with --apply, commit and push only rates.jsonl from main")
     parser.add_argument("--repo-root", default=str(REPO_ROOT))
-    parser.add_argument("--fixture-dir", help="read openai.md / anthropic.md from a directory instead of fetching (tests/offline diagnostics)")
+    parser.add_argument("--fixture-dir", help="read openai.md / anthropic.md / google.md from a directory instead of fetching (tests/offline diagnostics)")
     args = parser.parse_args(argv)
     try:
         as_of = dt.date.fromisoformat(args.as_of).isoformat() if args.as_of else utc_today()
@@ -411,7 +580,7 @@ def main(argv: list[str] | None = None) -> int:
                 pages[provider] = (Path(args.fixture_dir) / f"{provider}.md").read_text(encoding="utf-8")
             else:
                 pages[provider] = fetch_text(url)
-        observations = parse_official(pages)
+        observations = parse_official(pages, as_of=as_of)
         catalog = load_catalog(pricing_dir)
         usage = _load_usage_for_watch(args.usage, repo_root, pricing_dir)
         plan = plan_updates(catalog, observations, usage, as_of)

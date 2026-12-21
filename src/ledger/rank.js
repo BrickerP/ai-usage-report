@@ -35,7 +35,15 @@
         .map((r, i) => {
           const amount = byCost ? knownCost(r) : r.tokens
           const p = t && amount != null ? amount / t : null
-          const source = !state.family && affected.find((s) => s.id === sourceOf(r.key))
+          const source =
+            !state.family &&
+            affected.find(
+              (s) =>
+                s.id === sourceOf(r.key) ||
+                (s.id === 'oneapi' &&
+                  sourcesOf(r.key).includes('oneapi') &&
+                  current.some((d) => d.models.some((m) => m.family === r.key && m.requests != null))),
+            )
           const label = model ? date(r.date, true) : visibleName(r.key)
           const retained = source && source.last_success_at
             ? `<small class="retained" title="${esc(sourceNotice(source))} · Retained last good data">Retained</small>`

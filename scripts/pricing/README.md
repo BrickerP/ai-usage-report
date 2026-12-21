@@ -43,7 +43,7 @@ Global `--data-dir DIR` (or `AI_USAGE_PRICING_DIR`) overrides the default `scrip
 
 ## Daily official-price watcher
 
-`python3 scripts/price_watch.py` fetches the official OpenAI and Anthropic Markdown pricing pages with plain HTTP, parses the Standard text-token columns with fixed rules, compares them against today's effective rates and any unpriced models in `data/`, and with `--apply` appends dated facts for clear new prices or ordinary price changes.
+`python3 scripts/price_watch.py` fetches the official OpenAI, Anthropic, and Google AI Studio Markdown pricing pages with plain HTTP, parses the Standard text-token columns with fixed rules, compares them against today's effective rates and any unpriced models in `data/`, and with `--apply` appends dated facts for clear new prices or ordinary price changes.
 
 - `--publish` commits only `rates.jsonl` and pushes from `main`.
 - `scripts/install-launchd.sh --price-watch --repo <publisher-clone>` installs the daily launchd job pointing at the dedicated publisher clone (logs under `~/Library/Logs/ai-usage-report/`).

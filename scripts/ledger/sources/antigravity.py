@@ -1,0 +1,283 @@
+"""Local Antigravity transcript JSONL collector (App + agy CLI + IDE).
+
+Reads per-step token telemetry from:
+  - ~/.gemini/antigravity/brain/<conv_id>/.system_generated/logs/transcript.jsonl
+  - ~/.gemini/antigravity-cli/brain/<conv_id>/.system_generated/logs/transcript.jsonl
+  - ~/.gemini/antigravity-ide/brain/<conv_id>/.system_generated/logs/transcript.jsonl
+
+Token semantics (verified against real transcript progression):
+  - input_tokens is uncached new input (disjoint from cache_read_tokens).
+  - output_tokens already includes thinking tokens.
+  - cache_read_tokens is cached input read.
+  - cache_write_tokens defaults to 0 unless explicitly reported.
+
+Model attribution rules:
+  - Effort suffixes (-none, -minimal, -low, -medium, -high, -xhigh, -max on Gemini;
+    -none/-minimal/-low/-medium/-high/-xhigh on Claude) are normalized to canonical IDs.
+  - SYSTEM/CHECKPOINT steps inherit the conversation's active model (or first declared model).
+  - Conversations that never declared any model are skipped cleanly rather than emitting
+    unattributed rows.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import json
+import os
+import re
+from collections import defaultdict
+from pathlib import Path
+from typing import Any
+
+from ..common import nonneg_int, resolve_tz
+
+MTIME_BUFFER_SECONDS = 86_400
+
+_GEMINI_EFFORT_RE = re.compile(
+    r"-(?:none|minimal|low|medium|high|xhigh|max)$",
+    re.IGNORECASE,
+)
+_CLAUDE_EFFORT_RE = re.compile(
+    r"-(?:none|minimal|low|medium|high|xhigh)$",
+    re.IGNORECASE,
+)
+
+
+def normalize_antigravity_model(raw: Any) -> str:
+    """Normalize an Antigravity transcript model identifier to its canonical API ID."""
+    name = str(raw or "").strip()
+    if not name:
+        return ""
+    normalized = re.sub(r"\s+", " ", name.replace("\\", "/")).casefold()
+    if normalized.startswith("models/"):
+        normalized = normalized[len("models/") :]
+    if normalized.startswith("gemini-"):
+        normalized = _GEMINI_EFFORT_RE.sub("", normalized)
+    elif normalized.startswith("claude-"):
+        normalized = _CLAUDE_EFFORT_RE.sub("", normalized)
+    return normalized
+
+
+def _brain_roots(home: Path) -> tuple[Path, ...]:
+    override = os.environ.get("ANTIGRAVITY_BRAIN_DIRS", "").strip()
+    if override:
+        return tuple(
+            Path(part).expanduser()
+            for part in override.split(os.pathsep)
+            if part.strip()
+        )
+    gemini_dir = home / ".gemini"
+    return (
+        gemini_dir / "antigravity" / "brain",
+        gemini_dir / "antigravity-cli" / "brain",
+        gemini_dir / "antigravity-ide" / "brain",
+    )
+
+
+def iter_antigravity_transcripts(home: Path):
+    """Yield every Antigravity transcript.jsonl under App, CLI (agy), and IDE brain dirs."""
+    seen: set[Path] = set()
+    for root in _brain_roots(home):
+        if not root.is_dir():
+            continue
+        for path in sorted(root.glob("*/.system_generated/logs/transcript.jsonl")):
+            resolved = path.resolve()
+            if resolved not in seen:
+                seen.add(resolved)
+                yield path
+
+
+def _parse_utc_timestamp(raw_ts: Any) -> dt.datetime | None:
+    if not isinstance(raw_ts, str):
+        return None
+    text = raw_ts.strip()
+    if not text:
+        return None
+    try:
+        parsed = dt.datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=dt.timezone.utc)
+    return parsed.astimezone(dt.timezone.utc)
+
+
+def collect_antigravity_daily(
+    home: Path,
+    timezone: str,
+    *,
+    since: str = "",
+    until: str = "",
+) -> dict[str, Any]:
+    """Collect local Antigravity usage grouped by local calendar day and normalized model.
+
+    Returns ``{"daily": [{"date": ..., "models": [...]}], "scan_complete": bool, "scan_errors": {...}}``.
+    Each model entry has disjoint ``input`` (uncached), ``output`` (includes thinking),
+    ``cache_read``, and ``cache_write``.
+    """
+    tz = resolve_tz(timezone)
+    since_dt: dt.datetime | None = None
+    until_dt: dt.datetime | None = None
+    since_mtime_cutoff: float | None = None
+    if since:
+        since_dt = dt.datetime.strptime(since, "%Y-%m-%d").replace(tzinfo=tz)
+        since_mtime_cutoff = since_dt.timestamp() - MTIME_BUFFER_SECONDS
+    if until:
+        until_dt = (
+            dt.datetime.strptime(until, "%Y-%m-%d").replace(tzinfo=tz)
+            + dt.timedelta(days=1)
+        )
+
+    scan_errors = {
+        "unreadable_files": 0,
+        "invalid_json_lines": 0,
+        "invalid_timestamps": 0,
+    }
+
+    # Deduplicate by (conv_id, step_index) across files when step_index is an integer.
+    deduped_steps: dict[tuple[str, int], dict[str, Any]] = {}
+    unindexed_events: list[dict[str, Any]] = []
+
+    for path in iter_antigravity_transcripts(home):
+        if since_mtime_cutoff is not None:
+            try:
+                if path.stat().st_mtime < since_mtime_cutoff:
+                    continue
+            except OSError:
+                scan_errors["unreadable_files"] += 1
+                continue
+
+        conv_id = path.parents[2].name if len(path.parents) >= 3 else str(path)
+        file_model = ""
+        first_file_model = ""
+        file_events: list[dict[str, Any]] = []
+        file_errors: dict[str, int] = defaultdict(int)
+
+        try:
+            with path.open("r", encoding="utf-8", errors="replace") as handle:
+                for raw_line in handle:
+                    line = raw_line.strip()
+                    if not line:
+                        continue
+                    try:
+                        obj = json.loads(line)
+                    except json.JSONDecodeError:
+                        file_errors["invalid_json_lines"] += 1
+                        continue
+                    if not isinstance(obj, dict):
+                        continue
+
+                    step_model = normalize_antigravity_model(obj.get("model"))
+                    if step_model:
+                        file_model = step_model
+                        if not first_file_model:
+                            first_file_model = step_model
+
+                    inp = nonneg_int(obj.get("input_tokens"))
+                    outp = nonneg_int(obj.get("output_tokens"))
+                    cr = nonneg_int(obj.get("cache_read_tokens"))
+                    cw = nonneg_int(
+                        obj.get("cache_write_tokens")
+                        if obj.get("cache_write_tokens") is not None
+                        else obj.get("cache_creation_input_tokens")
+                    )
+                    if inp + outp + cr + cw <= 0:
+                        continue
+
+                    event_dt = _parse_utc_timestamp(obj.get("created_at"))
+                    if event_dt is None:
+                        file_errors["invalid_timestamps"] += 1
+                        continue
+                    if until_dt and event_dt >= until_dt:
+                        continue
+                    if since_dt and event_dt < since_dt:
+                        continue
+
+                    raw_step_idx = obj.get("step_index")
+                    step_idx = (
+                        raw_step_idx
+                        if isinstance(raw_step_idx, int) and not isinstance(raw_step_idx, bool)
+                        else None
+                    )
+                    file_events.append(
+                        {
+                            "conv_id": conv_id,
+                            "step_index": step_idx,
+                            "event_dt": event_dt,
+                            "model": step_model or file_model,
+                            "input": inp,
+                            "output": outp,
+                            "cache_read": cr,
+                            "cache_write": cw,
+                        }
+                    )
+        except OSError:
+            file_errors["unreadable_files"] += 1
+
+        for error_name, count in file_errors.items():
+            scan_errors[error_name] += count
+
+        # Skip conversations that never declared any model (e.g. legacy unattributed Nov logs).
+        if not first_file_model:
+            continue
+
+        for event in file_events:
+            if not event["model"]:
+                event["model"] = first_file_model
+            step_idx = event["step_index"]
+            if step_idx is None:
+                unindexed_events.append(event)
+                continue
+            key = (event["conv_id"], step_idx)
+            prev = deduped_steps.get(key)
+            if prev is None:
+                deduped_steps[key] = event
+            else:
+                prev_total = prev["input"] + prev["output"] + prev["cache_read"] + prev["cache_write"]
+                curr_total = event["input"] + event["output"] + event["cache_read"] + event["cache_write"]
+                if curr_total >= prev_total:
+                    deduped_steps[key] = event
+
+    model_usage: dict[str, dict[str, dict[str, int]]] = {}
+    for event in (*deduped_steps.values(), *unindexed_events):
+        day = event["event_dt"].astimezone(tz).date().isoformat()
+        model_key = event["model"]
+        acc = model_usage.setdefault(day, {}).setdefault(
+            model_key,
+            {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0},
+        )
+        acc["input"] += event["input"]
+        acc["output"] += event["output"]
+        acc["cache_read"] += event["cache_read"]
+        acc["cache_write"] += event["cache_write"]
+
+    daily: list[dict[str, Any]] = []
+    for day in sorted(model_usage):
+        models: list[dict[str, Any]] = []
+        for name, acc in model_usage[day].items():
+            total = acc["input"] + acc["output"] + acc["cache_read"] + acc["cache_write"]
+            if total <= 0:
+                continue
+            models.append(
+                {
+                    "model": name,
+                    "input": acc["input"],
+                    "output": acc["output"],
+                    "cache_read": acc["cache_read"],
+                    "cache_write": acc["cache_write"],
+                }
+            )
+        if models:
+            models.sort(
+                key=lambda item: (
+                    -(item["input"] + item["output"] + item["cache_read"] + item["cache_write"]),
+                    item["model"],
+                )
+            )
+            daily.append({"date": day, "models": models})
+
+    scan_complete = not any(scan_errors.values())
+    return {
+        "daily": daily,
+        "scan_complete": scan_complete,
+        "scan_errors": scan_errors,
+    }
