@@ -291,10 +291,15 @@ collect_local() {
 
 collect_accounts() {
   log "collecting account usage -> data/accounts/{cursor,oneapi}.json"
-  python3 "$ROOT/scripts/collect.py" accounts \
-    --timezone "$AI_USAGE_TIMEZONE" \
-    --oneapi-status-path "$ONEAPI_STATUS_PATH" \
-    --notify
+  local cmd=(python3 "$ROOT/scripts/collect.py" accounts
+    --timezone "$AI_USAGE_TIMEZONE"
+    --oneapi-status-path "$ONEAPI_STATUS_PATH"
+    --notify)
+  if [[ "${AI_USAGE_ENSURE_APPS:-0}" == "1" ]]; then
+    bash "$ROOT/scripts/with-usage-apps.sh" "${cmd[@]}"
+  else
+    "${cmd[@]}"
+  fi
 }
 
 validate_unpublished_paths() {
@@ -348,6 +353,11 @@ push_with_rebase_retry() {
 if (( PUBLISH_SOURCE_ONLY == 1 )); then
   return 0
 fi
+
+# When the job is stopped, Bash waits for the foreground collector to finish its cleanup.
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 command -v python3 >/dev/null || die "python3 not found"
 [[ -n "$AI_USAGE_MACHINE_ID" ]] || die "AI_USAGE_MACHINE_ID is required"

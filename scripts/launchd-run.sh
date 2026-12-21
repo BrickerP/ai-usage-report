@@ -120,8 +120,8 @@ cleanup() {
 child_pid=""
 handle_signal() {
   local signal="$1" status="$2"
-  if [[ "$child_pid" =~ ^[0-9]+$ ]] && kill -0 "$child_pid" 2>/dev/null; then
-    kill -"$signal" "$child_pid" 2>/dev/null || true
+  if [[ "$child_pid" =~ ^[0-9]+$ ]]; then
+    kill -s "$signal" -- "-$child_pid" 2>/dev/null || true
     wait "$child_pid" 2>/dev/null || true
   fi
   exit "$status"
@@ -131,6 +131,9 @@ trap 'handle_signal INT 130' INT
 trap 'handle_signal TERM 143' TERM
 trap 'handle_signal HUP 129' HUP
 
+# Give the publisher and retry delay separate process groups so a stop reaches
+# the foreground account collector as well as the publishing shell.
+set -m
 attempt=1
 last_status=1
 delay="$DELAY_SECONDS"
@@ -139,12 +142,6 @@ while true; do
     log "whole-job attempt ${attempt}/${ATTEMPTS} (bounded)"
   else
     log "whole-job attempt ${attempt} (persistent until success)"
-  fi
-  if [[ "${AI_USAGE_PUBLISH_ROLE:-coordinator}" != "contributor" \
-        && "${AI_USAGE_ENSURE_APPS:-0}" == "1" \
-        && -x "$ROOT/scripts/ensure-apps.sh" ]]; then
-    bash "$ROOT/scripts/ensure-apps.sh" || log "WARN: app preflight reported an issue; continuing"
-    sleep 2
   fi
   bash "$PUBLISH_SCRIPT" &
   child_pid=$!
