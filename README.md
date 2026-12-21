@@ -144,7 +144,7 @@ See [scripts/pricing/README.md](scripts/pricing/README.md) for ledger rules and
 | `scripts/generate_readme_cards.mjs` | Light & dark SVG card generator |
 | `scripts/publish.sh` | Single-writer pull → collect → commit → push publisher |
 | `scripts/launchd-run.sh` | Bounded/persistent retry wrapper with portable lock (`shlock` / `mkdir`) |
-| `scripts/ensure-apps.sh` | Coordinator-only desktop app preflight (Cursor + Chrome) |
+| `scripts/with-usage-apps.sh` | Opens Cursor and Chrome as needed for coordinator account collection and quits the instances it started |
 | `scripts/install-launchd.sh` | Unified macOS LaunchAgent installer (`--role`, `--price-watch`) |
 | `src/ledger/` | Dependency-free UI template, CSS, and browser modules |
 | `docs/` | CI-built GitHub Pages output (gitignored) |
@@ -160,6 +160,11 @@ bash scripts/install-launchd.sh --role coordinator --machine-id mac-m4-local --p
 # Contributor Mac (e.g. M3 with machine_id mac-m3-local)
 bash scripts/install-launchd.sh --role contributor --machine-id mac-m3-local
 ```
+
+The coordinator opens Cursor and Chrome if needed for account collection. When
+collection finishes, the script requests a normal quit for the instances it
+started. Apps that were already running stay open. If an app does not quit, the
+script logs a warning and leaves it open.
 
 Required env: `AI_USAGE_MACHINE_ID`. Optional env: `AI_USAGE_PUBLISH_ROLE`
 (`coordinator` | `contributor`), `AI_USAGE_TIMEZONE` (`Asia/Shanghai`),

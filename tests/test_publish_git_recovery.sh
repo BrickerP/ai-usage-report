@@ -6,7 +6,6 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 PUBLISH_SH="$REPO_ROOT/scripts/publish.sh"
 LAUNCHD_SH="$REPO_ROOT/scripts/launchd-run.sh"
-ENSURE_SH="$REPO_ROOT/scripts/ensure-apps.sh"
 
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 pass() { printf 'PASS: %s\n' "$*"; }
@@ -202,9 +201,31 @@ assert b["collected_at"] == "2026-08-25T10:01:00+08:00", b
 PY
 pass "two-Mac disjoint-file concurrent pushes rebase and converge cleanly"
 
-# 8. ensure-apps.sh immediately exits 0 for contributor role
-AI_USAGE_PUBLISH_ROLE=contributor AI_USAGE_ENSURE_APPS=1 bash "$ENSURE_SH" --dry-run
-pass "ensure-apps.sh is a no-op for contributor role"
+# 8. Only account collection in a coordinator with app preflight enabled uses the app wrapper.
+repo="$TMP/apps"
+git clone -q -b main "$origin" "$repo"
+export COLLECT_TRACE="$TMP/collect-trace"
+cat > "$repo/scripts/collect.py" <<'PY'
+import os, sys
+
+with open(os.environ['COLLECT_TRACE'], 'a') as trace:
+    print(sys.argv[1], file=trace)
+PY
+cat > "$repo/scripts/with-usage-apps.sh" <<'SH'
+printf 'app wrapper\n' >> "$COLLECT_TRACE"
+exec "$@"
+SH
+AI_USAGE_MACHINE_ID="mac" AI_USAGE_PUBLISH_ROLE=contributor AI_USAGE_ENSURE_APPS=1 \
+  bash "$repo/scripts/publish.sh" --skip-push
+[[ "$(<"$COLLECT_TRACE")" == "local" ]] || fail "contributor unexpectedly ran account collection"
+: > "$COLLECT_TRACE"
+AI_USAGE_MACHINE_ID="mac" AI_USAGE_PUBLISH_ROLE=coordinator AI_USAGE_ENSURE_APPS=1 \
+  bash "$repo/scripts/publish.sh" --skip-push --skip-collect
+[[ ! -s "$COLLECT_TRACE" ]] || fail "--skip-collect unexpectedly ran a collector"
+AI_USAGE_MACHINE_ID="mac" AI_USAGE_PUBLISH_ROLE=coordinator AI_USAGE_ENSURE_APPS=1 \
+  bash "$repo/scripts/publish.sh" --skip-push
+[[ "$(<"$COLLECT_TRACE")" == $'local\napp wrapper\naccounts' ]] || fail "app wrapper did not surround account collection"
+pass "the app wrapper runs only for coordinator account collection"
 
 # 9. launchd-run.sh portable locking (coalescing, retries, and stale lock recovery)
 lock_dir="$TMP/locks"
