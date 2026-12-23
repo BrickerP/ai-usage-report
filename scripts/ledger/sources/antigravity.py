@@ -12,8 +12,9 @@ Token semantics (verified against real transcript progression):
   - cache_write_tokens defaults to 0 unless explicitly reported.
 
 Model attribution rules:
-  - Effort suffixes (-none, -minimal, -low, -medium, -high, -xhigh, -max on Gemini;
-    -none/-minimal/-low/-medium/-high/-xhigh on Claude) are normalized to canonical IDs.
+  - Effort suffixes (-extra-low, -none, -minimal, -low, -medium, -high, -xhigh, -max on
+    Gemini and Claude) and Antigravity's internal -tiered Gemini routing suffix (e.g.
+    gemini-4-hydrogen-tiered-high -> gemini-4-hydrogen) are normalized to canonical IDs.
   - SYSTEM/CHECKPOINT steps inherit the conversation's active model (or first declared model).
   - Conversations that never declared any model are skipped cleanly rather than emitting
     unattributed rows.
@@ -33,11 +34,12 @@ from ..common import nonneg_int, resolve_tz
 MTIME_BUFFER_SECONDS = 86_400
 
 _GEMINI_EFFORT_RE = re.compile(
-    r"-(?:none|minimal|low|medium|high|xhigh|max)$",
+    r"-(?:extra-low|none|minimal|low|medium|high|xhigh|max)$",
     re.IGNORECASE,
 )
+_GEMINI_TIERED_RE = re.compile(r"-tiered$", re.IGNORECASE)
 _CLAUDE_EFFORT_RE = re.compile(
-    r"-(?:none|minimal|low|medium|high|xhigh)$",
+    r"-(?:extra-low|none|minimal|low|medium|high|xhigh|max)$",
     re.IGNORECASE,
 )
 
@@ -52,6 +54,7 @@ def normalize_antigravity_model(raw: Any) -> str:
         normalized = normalized[len("models/") :]
     if normalized.startswith("gemini-"):
         normalized = _GEMINI_EFFORT_RE.sub("", normalized)
+        normalized = _GEMINI_TIERED_RE.sub("", normalized)
     elif normalized.startswith("claude-"):
         normalized = _CLAUDE_EFFORT_RE.sub("", normalized)
     return normalized
