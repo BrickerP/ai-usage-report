@@ -31,7 +31,13 @@ class AntigravityCollectorTests(unittest.TestCase):
         self.assertEqual(normalize_antigravity_model("gemini-4-carbon-high"), "gemini-4-carbon")
         self.assertEqual(normalize_antigravity_model("gemini-helium-low"), "gemini-helium")
         self.assertEqual(normalize_antigravity_model("models/gemini-4-hydrogen-xhigh"), "gemini-4-hydrogen")
+        self.assertEqual(normalize_antigravity_model("gemini-4-hydrogen-tiered-high"), "gemini-4-hydrogen")
+        self.assertEqual(normalize_antigravity_model("models/gemini-4-hydrogen-tiered-xhigh"), "gemini-4-hydrogen")
+        self.assertEqual(normalize_antigravity_model("gemini-3.7-flash-tiered"), "gemini-3.7-flash")
+        self.assertEqual(normalize_antigravity_model("gemini-3.5-flash-extra-low"), "gemini-3.5-flash")
         self.assertEqual(normalize_antigravity_model("claude-opus-5-5-high"), "claude-opus-5-5")
+        self.assertEqual(normalize_antigravity_model("claude-opus-5-5-max"), "claude-opus-5-5")
+        self.assertEqual(normalize_antigravity_model("claude-sonnet-5-5-max"), "claude-sonnet-5-5")
         # Never strip -max from OpenAI codex-max models.
         self.assertEqual(normalize_antigravity_model("gpt-5.1-codex-max"), "gpt-5.1-codex-max")
         self.assertEqual(normalize_antigravity_model(None), "")
@@ -155,6 +161,17 @@ class AntigravityCollectorTests(unittest.TestCase):
                     },
                 ],
             )
+            _write_transcript(
+                custom_root,
+                "conv-subagent-tiered",
+                [
+                    {
+                        "step_index": 1, "source": "MODEL", "type": "PLANNER_RESPONSE",
+                        "created_at": "2026-12-21T06:00:00Z", "model": "gemini-4-hydrogen-tiered-high",
+                        "input_tokens": 300, "output_tokens": 40, "cache_read_tokens": 1000,
+                    },
+                ],
+            )
             with mock.patch.dict(os.environ, {"ANTIGRAVITY_BRAIN_DIRS": str(custom_root)}):
                 result = collect_antigravity_daily(
                     Path(tmp),
@@ -170,7 +187,7 @@ class AntigravityCollectorTests(unittest.TestCase):
         self.assertEqual(result["daily"][0]["date"], "2026-12-21")
         self.assertEqual(
             result["daily"][0]["models"][0],
-            {"model": "gemini-4-hydrogen", "input": 200, "output": 20, "cache_read": 500, "cache_write": 0},
+            {"model": "gemini-4-hydrogen", "input": 500, "output": 60, "cache_read": 1500, "cache_write": 0},
         )
 
 
