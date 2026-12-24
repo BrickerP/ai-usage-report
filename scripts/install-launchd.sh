@@ -59,6 +59,10 @@ if [[ -n "$ROLE" ]]; then
     <dict><key>Hour</key><integer>15</integer><key>Minute</key><integer>33</integer></dict>'
   fi
   CHROME_BIN="${CHROME_USE_BIN:-$HOME/.local/bin/chrome-use}"
+  ONEAPI_BROWSER_XML=""
+  if [[ -n "${ONEAPI_CHROME_BROWSER:-}" ]]; then
+    ONEAPI_BROWSER_XML=$'\n    <key>ONEAPI_CHROME_BROWSER</key><string>'"${ONEAPI_CHROME_BROWSER}"'</string>'
+  fi
   cat > "$PLIST" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -80,7 +84,7 @@ if [[ -n "$ROLE" ]]; then
     <key>AI_USAGE_MACHINE_ID</key><string>${MACHINE_ID}</string>
     <key>AI_USAGE_PUBLISH_ROLE</key><string>${ROLE}</string>
     <key>AI_USAGE_TIMEZONE</key><string>${TIMEZONE}</string>
-    <key>CHROME_USE_BIN</key><string>${CHROME_BIN}</string>
+    <key>CHROME_USE_BIN</key><string>${CHROME_BIN}</string>${ONEAPI_BROWSER_XML}
     <key>GH_PUBLISH_ACCOUNT</key><string>${GH_ACCOUNT}</string>
     <key>HOME</key><string>${HOME}</string>
     <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>

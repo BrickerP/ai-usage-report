@@ -153,6 +153,10 @@ def _chrome_failure_type(stderr: str) -> type[OneApiCollectorError]:
     return OneApiBrowserUnavailable
 
 
+def chrome_browser_profile() -> str:
+    return os.environ.get("ONEAPI_CHROME_BROWSER", "").strip()
+
+
 def _run_chrome_command(
     cu: str,
     session_name: str,
@@ -162,9 +166,14 @@ def _run_chrome_command(
     timeout: int,
     input_text: str | None = None,
 ) -> subprocess.CompletedProcess[str]:
+    cmd = [cu]
+    browser = chrome_browser_profile()
+    if browser:
+        cmd.extend(["--browser", browser])
+    cmd.extend(["--session", session_name, *args])
     try:
         proc = subprocess.run(
-            [cu, "--session", session_name, *args],
+            cmd,
             input=input_text,
             text=True,
             stdout=subprocess.PIPE,

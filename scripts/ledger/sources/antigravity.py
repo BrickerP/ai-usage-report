@@ -11,13 +11,17 @@ Token semantics (verified against real transcript progression):
   - cache_read_tokens is cached input read.
   - cache_write_tokens defaults to 0 unless explicitly reported.
 
-Model attribution rules:
+Model attribution & deduplication rules:
   - Effort suffixes (-extra-low, -none, -minimal, -low, -medium, -high, -xhigh, -max on
     Gemini and Claude) and Antigravity's internal -tiered Gemini routing suffix (e.g.
     gemini-4-hydrogen-tiered-high -> gemini-4-hydrogen) are normalized to canonical IDs.
   - SYSTEM/CHECKPOINT steps inherit the conversation's active model (or first declared model).
   - Conversations that never declared any model are skipped cleanly rather than emitting
     unattributed rows.
+  - Intra-conversation duplicate step_index rows keep the highest-token snapshot.
+  - Cross-conversation forked transcripts copy the parent's transcript.jsonl prefix verbatim;
+    identical indexed steps across conversations (same step_index, UTC timestamp, normalized
+    model, and 4-tuple of token counts) are counted once.
 """
 from __future__ import annotations
 
@@ -240,8 +244,30 @@ def collect_antigravity_daily(
                 if curr_total >= prev_total:
                     deduped_steps[key] = event
 
+    # Deduplicate copied fork prefixes across conversations.
+    # When Antigravity forks a conversation, the child transcript.jsonl often copies
+    # the parent's steps verbatim with identical step_index, created_at, model, and
+    # token counts. Because every summed field is part of the key, deduplication is
+    # invariant to conversation iteration order.
+    seen_cross_fork: set[tuple[int, dt.datetime, str, int, int, int, int]] = set()
+    unique_indexed_events: list[dict[str, Any]] = []
+    for event in deduped_steps.values():
+        fork_key = (
+            event["step_index"],
+            event["event_dt"],
+            event["model"],
+            event["input"],
+            event["output"],
+            event["cache_read"],
+            event["cache_write"],
+        )
+        if fork_key in seen_cross_fork:
+            continue
+        seen_cross_fork.add(fork_key)
+        unique_indexed_events.append(event)
+
     model_usage: dict[str, dict[str, dict[str, int]]] = {}
-    for event in (*deduped_steps.values(), *unindexed_events):
+    for event in (*unique_indexed_events, *unindexed_events):
         day = event["event_dt"].astimezone(tz).date().isoformat()
         model_key = event["model"]
         acc = model_usage.setdefault(day, {}).setdefault(

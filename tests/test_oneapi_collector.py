@@ -115,5 +115,26 @@ class OneApiCollectorTests(unittest.TestCase):
         self.assertTrue(payload["notification"]["dedupe_key"].startswith("oneapi_reauth_required:"))
 
 
+    def test_chrome_browser_env_passes_browser_flag(self) -> None:
+        responses = [
+            subprocess.CompletedProcess([], 0, stdout="", stderr=""),  # open /mine
+            ok_proc({"_authenticated": True, "id": "42", "username": "yupeng"}),
+            ok_proc({"_complete": True, "_rows": []}),
+            ok_proc({"_authenticated": True, "id": "42", "username": "yupeng"}),
+            subprocess.CompletedProcess([], 0, stdout="", stderr=""),  # done
+        ]
+        with (
+            mock.patch.object(oneapi_src, "chrome_use_path", return_value="/fake/chrome-use"),
+            mock.patch.object(oneapi_src.subprocess, "run", side_effect=responses) as run_mock,
+            mock.patch.dict(os.environ, {"ONEAPI_CHROME_BROWSER": "yplmicro@gmail.com"}, clear=False),
+        ):
+            oneapi_src.collect_oneapi_rows(timezone="Asia/Shanghai", since="2026-12-18", until="2026-12-18")
+        self.assertEqual(run_mock.call_count, 5)
+        for call in run_mock.call_args_list:
+            cmd = call.args[0]
+            self.assertEqual(cmd[:3], ["/fake/chrome-use", "--browser", "yplmicro@gmail.com"])
+            self.assertEqual(cmd[3], "--session")
+
+
 if __name__ == "__main__":
     unittest.main()

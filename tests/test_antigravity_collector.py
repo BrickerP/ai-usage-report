@@ -190,6 +190,77 @@ class AntigravityCollectorTests(unittest.TestCase):
             {"model": "gemini-4-hydrogen", "input": 500, "output": 60, "cache_read": 1500, "cache_write": 0},
         )
 
+    def test_cross_fork_deduplication_counts_copied_prefix_once(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            app_brain = Path(tmp) / ".gemini" / "antigravity" / "brain"
+            shared_step_1 = {
+                "step_index": 1, "source": "MODEL", "type": "PLANNER_RESPONSE",
+                "created_at": "2026-12-21T08:00:00Z", "model": "gemini-4-neon-xhigh",
+                "input_tokens": 1000, "output_tokens": 100, "cache_read_tokens": 50000,
+            }
+            shared_step_2 = {
+                "step_index": 2, "source": "MODEL", "type": "PLANNER_RESPONSE",
+                "created_at": "2026-12-21T08:01:00Z", "model": "gemini-4-neon-xhigh",
+                "input_tokens": 500, "output_tokens": 50, "cache_read_tokens": 51000,
+            }
+            # Parent conversation continues with step 3
+            _write_transcript(
+                app_brain,
+                "conv-parent",
+                [
+                    shared_step_1,
+                    shared_step_2,
+                    {
+                        "step_index": 3, "source": "MODEL", "type": "PLANNER_RESPONSE",
+                        "created_at": "2026-12-21T08:02:00Z", "model": "gemini-4-neon-xhigh",
+                        "input_tokens": 300, "output_tokens": 30, "cache_read_tokens": 52000,
+                    },
+                ],
+            )
+            # Forked child copies steps 1-2 verbatim and diverges at step 3
+            _write_transcript(
+                app_brain,
+                "conv-fork-child",
+                [
+                    shared_step_1,
+                    shared_step_2,
+                    {
+                        "step_index": 3, "source": "MODEL", "type": "PLANNER_RESPONSE",
+                        "created_at": "2026-12-21T09:00:00Z", "model": "gemini-4-neon-xhigh",
+                        "input_tokens": 400, "output_tokens": 40, "cache_read_tokens": 51500,
+                    },
+                ],
+            )
+            # Independent conversation at same timestamp as step 1 but different tokens must NOT collapse
+            _write_transcript(
+                app_brain,
+                "conv-unrelated-same-sec",
+                [
+                    {
+                        "step_index": 1, "source": "MODEL", "type": "PLANNER_RESPONSE",
+                        "created_at": "2026-12-21T08:00:00Z", "model": "gemini-4-neon-xhigh",
+                        "input_tokens": 1001, "output_tokens": 100, "cache_read_tokens": 50000,
+                    },
+                ],
+            )
+            result = collect_antigravity_daily(Path(tmp), "Asia/Shanghai")
+
+        self.assertTrue(result["scan_complete"])
+        self.assertEqual(len(result["daily"]), 1)
+        self.assertEqual(
+            result["daily"][0]["models"][0],
+            {
+                "model": "gemini-4-neon",
+                # shared1 (1000) + shared2 (500) + parent3 (300) + fork3 (400) + unrelated (1001)
+                "input": 3201,
+                # 100 + 50 + 30 + 40 + 100
+                "output": 320,
+                # 50000 + 51000 + 52000 + 51500 + 50000
+                "cache_read": 254500,
+                "cache_write": 0,
+            },
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
