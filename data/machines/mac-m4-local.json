@@ -3,10 +3,10 @@
   "machine_id": "mac-m4-local",
   "hostname": "yupengdeMacBook-Pro.local",
   "timezone": "Asia/Shanghai",
-  "collected_at": "2026-12-25T15:04:29+08:00",
+  "collected_at": "2026-12-26T00:05:06+08:00",
   "retired": false,
   "codex": {
-    "mutable_from": "2026-12-24",
+    "mutable_from": "2026-12-25",
     "scan_complete": true,
     "scan_errors": {
       "unreadable_files": 0,
@@ -2047,7 +2047,7 @@
     ]
   },
   "antigravity": {
-    "mutable_from": "2026-12-24",
+    "mutable_from": "2026-12-25",
     "scan_complete": true,
     "scan_errors": {
       "unreadable_files": 0,
@@ -2178,37 +2178,56 @@
         "models": [
           {
             "model": "gemini-4-neon",
-            "input": 29309586,
-            "output": 4140750,
-            "cache_read": 620985016,
+            "input": 104114223,
+            "output": 17194549,
+            "cache_read": 2263670056,
             "cache_write": 0
           },
           {
             "model": "gemini-4-hydrogen",
-            "input": 50390615,
-            "output": 6655720,
-            "cache_read": 1124172,
+            "input": 52406213,
+            "output": 6901754,
+            "cache_read": 3025788,
             "cache_write": 0
           },
           {
             "model": "claude-opus-5-5",
-            "input": 274625,
-            "output": 33806,
-            "cache_read": 5669465,
-            "cache_write": 0
-          },
-          {
-            "model": "gemini-helium",
-            "input": 3275139,
-            "output": 1229411,
-            "cache_read": 39050,
+            "input": 330054,
+            "output": 67173,
+            "cache_read": 7856116,
             "cache_write": 0
           },
           {
             "model": "gemini-4-carbon",
-            "input": 352625,
-            "output": 43953,
-            "cache_read": 2835391,
+            "input": 411383,
+            "output": 87839,
+            "cache_read": 5997198,
+            "cache_write": 0
+          },
+          {
+            "model": "gemini-helium",
+            "input": 3716112,
+            "output": 1428123,
+            "cache_read": 39050,
+            "cache_write": 0
+          }
+        ]
+      },
+      {
+        "date": "2026-12-26",
+        "models": [
+          {
+            "model": "gemini-4-neon",
+            "input": 33862,
+            "output": 3236,
+            "cache_read": 6571876,
+            "cache_write": 0
+          },
+          {
+            "model": "gemini-4-hydrogen",
+            "input": 55491,
+            "output": 5322,
+            "cache_read": 37235,
             "cache_write": 0
           }
         ]
@@ -2217,19 +2236,19 @@
   },
   "external": {
     "opencode": {
-      "collected_at": "2026-12-25T15:04:29+08:00",
-      "recomputed_from": "2026-11-16",
+      "collected_at": "2026-12-26T00:05:06+08:00",
+      "recomputed_from": "2026-11-17",
       "stats": {
-        "calls": 56714,
-        "key1_calls": 20097,
-        "key2_calls": 23446,
-        "unattributed_calls": 4710,
-        "unattributed_after_ledger": 85,
-        "fork_copies": 12745,
-        "ledger_lines": 48974,
+        "calls": 67975,
+        "key1_calls": 32621,
+        "key2_calls": 22069,
+        "unattributed_calls": 4564,
+        "unattributed_after_ledger": 340,
+        "fork_copies": 9114,
+        "ledger_lines": 62875,
         "backfill_lines": 7262,
         "ledger_since": "2026-11-20T14:40:38+08:00",
-        "key3_calls": 8461
+        "key3_calls": 8721
       },
       "daily": [
         {
@@ -3399,10 +3418,26 @@
               "raw_models": [
                 "DeepSeek-V4.1-Flash-1214"
               ],
-              "requests": 184,
-              "input": 424671,
-              "output": 43662,
-              "cache_read": 4841216,
+              "requests": 722,
+              "input": 49535724,
+              "output": 1997928,
+              "cache_read": 33195264,
+              "cache_write": 0
+            }
+          ]
+        },
+        {
+          "date": "2026-12-26",
+          "models": [
+            {
+              "model": "DeepSeek-V4.1-Flash-1214",
+              "raw_models": [
+                "DeepSeek-V4.1-Flash-1214"
+              ],
+              "requests": 2,
+              "input": 260607,
+              "output": 9773,
+              "cache_read": 14080,
               "cache_write": 0
             }
           ]
@@ -3410,8 +3445,8 @@
       ]
     },
     "dsh": {
-      "collected_at": "2026-12-25T15:04:29+08:00",
-      "recomputed_from": "2026-11-16",
+      "collected_at": "2026-12-26T00:05:06+08:00",
+      "recomputed_from": "2026-11-17",
       "stats": {
         "files": 1,
         "events": 22,
