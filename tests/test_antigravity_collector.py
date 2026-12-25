@@ -261,6 +261,75 @@ class AntigravityCollectorTests(unittest.TestCase):
             },
         )
 
+    def test_duagy_roots_merge_into_antigravity_gemini_totals(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            official_app = home / ".gemini" / "antigravity" / "brain"
+            duagy_app = home / ".duagy" / "gemini" / "antigravity" / "brain"
+            duagy_cli = home / ".duagy" / "gemini" / "antigravity-cli" / "brain"
+            duagy_ide = home / ".duagy" / "gemini" / "antigravity-ide" / "brain"
+
+            shared_step = {
+                "step_index": 1, "source": "MODEL", "type": "PLANNER_RESPONSE",
+                "created_at": "2026-12-25T05:00:00Z", "model": "gemini-4-neon-xhigh",
+                "input_tokens": 1000, "output_tokens": 200, "cache_read_tokens": 5000,
+            }
+            _write_transcript(official_app, "conv-official-1", [shared_step])
+            _write_transcript(
+                duagy_cli,
+                "conv-duagy-cli-1",
+                [
+                    {
+                        "step_index": 1, "source": "MODEL", "type": "PLANNER_RESPONSE",
+                        "created_at": "2026-12-25T05:11:05Z", "model": "gemini-4-neon-high",
+                        "input_tokens": 400, "output_tokens": 50, "cache_read_tokens": 1000,
+                    },
+                    {
+                        "step_index": 2, "source": "MODEL", "type": "PLANNER_RESPONSE",
+                        "created_at": "2026-12-25T05:12:00Z", "model": "gemini-4-carbon-low",
+                        "input_tokens": 29298, "output_tokens": 335, "cache_read_tokens": 0,
+                    },
+                ],
+            )
+            # DuAntigravity.app session includes a copied prefix from official plus new work
+            _write_transcript(
+                duagy_app,
+                "conv-duagy-app-1",
+                [
+                    shared_step,
+                    {
+                        "step_index": 2, "source": "MODEL", "type": "PLANNER_RESPONSE",
+                        "created_at": "2026-12-25T05:20:00Z", "model": "gemini-4-carbon-high",
+                        "input_tokens": 702, "output_tokens": 65, "cache_read_tokens": 2000,
+                    },
+                ],
+            )
+            _write_transcript(
+                duagy_ide,
+                "conv-duagy-ide-1",
+                [
+                    {
+                        "step_index": 1, "source": "MODEL", "type": "PLANNER_RESPONSE",
+                        "created_at": "2026-12-25T05:30:00Z", "model": "gemini-helium-low",
+                        "input_tokens": 300, "output_tokens": 30, "cache_read_tokens": 600,
+                    },
+                ],
+            )
+
+            result = collect_antigravity_daily(home, "Asia/Shanghai")
+
+        self.assertTrue(result["scan_complete"])
+        self.assertEqual(result["scan_errors"], {"unreadable_files": 0, "invalid_json_lines": 0, "invalid_timestamps": 0})
+        self.assertEqual(len(result["daily"]), 1)
+        self.assertEqual(result["daily"][0]["date"], "2026-12-25")
+        by_model = {m["model"]: m for m in result["daily"][0]["models"]}
+        self.assertEqual(set(by_model), {"gemini-4-neon", "gemini-4-carbon", "gemini-helium"})
+        # shared_step deduplicated across official + duagy_app; duagy_cli added into same gemini-4-neon
+        self.assertEqual(by_model["gemini-4-neon"], {"model": "gemini-4-neon", "input": 1400, "output": 250, "cache_read": 6000, "cache_write": 0})
+        # duagy_cli + duagy_app merged into same gemini-4-carbon
+        self.assertEqual(by_model["gemini-4-carbon"], {"model": "gemini-4-carbon", "input": 30000, "output": 400, "cache_read": 2000, "cache_write": 0})
+        self.assertEqual(by_model["gemini-helium"], {"model": "gemini-helium", "input": 300, "output": 30, "cache_read": 600, "cache_write": 0})
+
 
 if __name__ == "__main__":
     unittest.main()

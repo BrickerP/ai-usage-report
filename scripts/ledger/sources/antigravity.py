@@ -4,6 +4,9 @@ Reads per-step token telemetry from:
   - ~/.gemini/antigravity/brain/<conv_id>/.system_generated/logs/transcript.jsonl
   - ~/.gemini/antigravity-cli/brain/<conv_id>/.system_generated/logs/transcript.jsonl
   - ~/.gemini/antigravity-ide/brain/<conv_id>/.system_generated/logs/transcript.jsonl
+  - ~/.duagy/gemini/antigravity/brain/<conv_id>/.system_generated/logs/transcript.jsonl
+  - ~/.duagy/gemini/antigravity-cli/brain/<conv_id>/.system_generated/logs/transcript.jsonl
+  - ~/.duagy/gemini/antigravity-ide/brain/<conv_id>/.system_generated/logs/transcript.jsonl
 
 Token semantics (verified against real transcript progression):
   - input_tokens is uncached new input (disjoint from cache_read_tokens).
@@ -64,6 +67,9 @@ def normalize_antigravity_model(raw: Any) -> str:
     return normalized
 
 
+_ANTIGRAVITY_APP_DIRS = ("antigravity", "antigravity-cli", "antigravity-ide")
+
+
 def _brain_roots(home: Path) -> tuple[Path, ...]:
     override = os.environ.get("ANTIGRAVITY_BRAIN_DIRS", "").strip()
     if override:
@@ -72,11 +78,14 @@ def _brain_roots(home: Path) -> tuple[Path, ...]:
             for part in override.split(os.pathsep)
             if part.strip()
         )
-    gemini_dir = home / ".gemini"
-    return (
-        gemini_dir / "antigravity" / "brain",
-        gemini_dir / "antigravity-cli" / "brain",
-        gemini_dir / "antigravity-ide" / "brain",
+    gemini_roots = (
+        home / ".gemini",
+        home / ".duagy" / "gemini",
+    )
+    return tuple(
+        root / app_dir / "brain"
+        for root in gemini_roots
+        for app_dir in _ANTIGRAVITY_APP_DIRS
     )
 
 
