@@ -3,7 +3,7 @@
   "machine_id": "mac-m4-local",
   "hostname": "yupengdeMacBook-Pro.local",
   "timezone": "Asia/Shanghai",
-  "collected_at": "2026-12-25T00:05:08+08:00",
+  "collected_at": "2026-12-25T13:59:42+08:00",
   "retired": false,
   "codex": {
     "mutable_from": "2026-12-24",
@@ -2172,24 +2172,50 @@
             "cache_write": 0
           }
         ]
+      },
+      {
+        "date": "2026-12-25",
+        "models": [
+          {
+            "model": "gemini-4-neon",
+            "input": 16409328,
+            "output": 1712223,
+            "cache_read": 225550913,
+            "cache_write": 0
+          },
+          {
+            "model": "gemini-4-hydrogen",
+            "input": 101593,
+            "output": 15479,
+            "cache_read": 50373,
+            "cache_write": 0
+          },
+          {
+            "model": "gemini-4-carbon",
+            "input": 29298,
+            "output": 335,
+            "cache_read": 0,
+            "cache_write": 0
+          }
+        ]
       }
     ]
   },
   "external": {
     "opencode": {
-      "collected_at": "2026-12-25T00:05:08+08:00",
+      "collected_at": "2026-12-25T13:59:42+08:00",
       "recomputed_from": "2026-11-16",
       "stats": {
-        "calls": 56014,
-        "key1_calls": 19583,
-        "key2_calls": 23360,
-        "unattributed_calls": 4708,
-        "unattributed_after_ledger": 83,
+        "calls": 56601,
+        "key1_calls": 19986,
+        "key2_calls": 23445,
+        "unattributed_calls": 4709,
+        "unattributed_after_ledger": 84,
         "fork_copies": 12745,
-        "ledger_lines": 48178,
+        "ledger_lines": 48839,
         "backfill_lines": 7262,
         "ledger_since": "2026-11-20T14:40:38+08:00",
-        "key3_calls": 8363
+        "key3_calls": 8461
       },
       "daily": [
         {
@@ -3350,11 +3376,27 @@
               "cache_write": 0
             }
           ]
+        },
+        {
+          "date": "2026-12-25",
+          "models": [
+            {
+              "model": "DeepSeek-V4.1-Flash-1214",
+              "raw_models": [
+                "DeepSeek-V4.1-Flash-1214"
+              ],
+              "requests": 183,
+              "input": 291688,
+              "output": 39611,
+              "cache_read": 4841216,
+              "cache_write": 0
+            }
+          ]
         }
       ]
     },
     "dsh": {
-      "collected_at": "2026-12-25T00:05:08+08:00",
+      "collected_at": "2026-12-25T13:59:42+08:00",
       "recomputed_from": "2026-11-16",
       "stats": {
         "files": 1,
