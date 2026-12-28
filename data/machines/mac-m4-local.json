@@ -3,10 +3,10 @@
   "machine_id": "mac-m4-local",
   "hostname": "yupengdeMacBook-Pro.local",
   "timezone": "Asia/Shanghai",
-  "collected_at": "2026-12-28T15:03:06+08:00",
+  "collected_at": "2026-12-29T00:05:08+08:00",
   "retired": false,
   "codex": {
-    "mutable_from": "2026-12-27",
+    "mutable_from": "2026-12-28",
     "scan_complete": true,
     "scan_errors": {
       "unreadable_files": 0,
@@ -2047,7 +2047,7 @@
     ]
   },
   "antigravity": {
-    "mutable_from": "2026-12-27",
+    "mutable_from": "2026-12-28",
     "scan_complete": true,
     "scan_errors": {
       "unreadable_files": 0,
@@ -2249,16 +2249,42 @@
         "models": [
           {
             "model": "gemini-4-neon",
-            "input": 62987168,
-            "output": 7130985,
-            "cache_read": 697460378,
+            "input": 98704736,
+            "output": 13062903,
+            "cache_read": 1672840385,
+            "cache_write": 0
+          },
+          {
+            "model": "gemini-4-carbon",
+            "input": 1802563,
+            "output": 262700,
+            "cache_read": 22333048,
             "cache_write": 0
           },
           {
             "model": "gemini-4-hydrogen",
-            "input": 1682771,
-            "output": 250572,
-            "cache_read": 2343273,
+            "input": 2647285,
+            "output": 395858,
+            "cache_read": 3433845,
+            "cache_write": 0
+          },
+          {
+            "model": "model_placeholder_m535",
+            "input": 5933,
+            "output": 656,
+            "cache_read": 74609,
+            "cache_write": 0
+          }
+        ]
+      },
+      {
+        "date": "2026-12-29",
+        "models": [
+          {
+            "model": "gemini-4-neon",
+            "input": 65595,
+            "output": 23650,
+            "cache_read": 3769420,
             "cache_write": 0
           }
         ]
@@ -2267,15 +2293,15 @@
   },
   "external": {
     "opencode": {
-      "collected_at": "2026-12-28T15:03:06+08:00",
-      "recomputed_from": "2026-11-19",
+      "collected_at": "2026-12-29T00:05:08+08:00",
+      "recomputed_from": "2026-11-20",
       "stats": {
-        "calls": 67810,
+        "calls": 65180,
         "key1_calls": 37061,
-        "key2_calls": 19393,
-        "unattributed_calls": 2572,
+        "key2_calls": 18891,
+        "unattributed_calls": 444,
         "unattributed_after_ledger": 421,
-        "fork_copies": 6745,
+        "fork_copies": 5413,
         "ledger_lines": 67703,
         "backfill_lines": 7262,
         "ledger_since": "2026-11-20T14:40:38+08:00",
@@ -3476,8 +3502,8 @@
       ]
     },
     "dsh": {
-      "collected_at": "2026-12-28T15:03:06+08:00",
-      "recomputed_from": "2026-11-19",
+      "collected_at": "2026-12-29T00:05:08+08:00",
+      "recomputed_from": "2026-11-20",
       "stats": {
         "files": 1,
         "events": 22,
