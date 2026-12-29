@@ -348,8 +348,20 @@ test('ranking, family and model links and cache coverage follow the selection', 
   await page.locator('#metricMode [data-mode=cost]').click()
   assert.equal(await names.first().innerText(), 'Gemini')
   assert.equal(view(page).get('by'), 'cost')
+  await page.evaluate(() => window.scrollTo({ top: 200, behavior: 'instant' }))
+  const scrolledBefore = await page.evaluate(() => ({
+    y: window.scrollY,
+    top: document.querySelector('.break').getBoundingClientRect().top,
+  }))
+  assert.ok(scrolledBefore.y > 100, 'expected page scrolled down to Breakdown before row click')
   await page.locator('#rank .row').first().click()
   assert.equal(view(page).get('family'), 'Gemini')
+  const scrolledAfter = await page.evaluate(() => ({
+    y: window.scrollY,
+    top: document.querySelector('.break').getBoundingClientRect().top,
+  }))
+  assert.ok(scrolledAfter.y > 100, 'clicking a Breakdown row must not jump back to top: 0')
+  assert.ok(Math.abs(scrolledAfter.top - Math.max(16, scrolledBefore.top)) <= 2, 'Breakdown section must stay anchored in viewport')
   await metric(page, -1, .6)
   await page.locator('#pick').click()
   await page.locator('#search').fill('Gemini 4 Neon')

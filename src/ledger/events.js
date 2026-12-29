@@ -60,14 +60,19 @@
     ${embedded ? '' : '<button class="solid repeat" data-action="refresh">Reload data</button>'}`,
     )
   }
-  function changeScope(f, m = '') {
+  function changeScope(f, m = '', anchor = null) {
+    const topBefore = anchor ? anchor.getBoundingClientRect().top : null
     if (modal.open) modal.close()
     state.family = f
     state.model = m
     state.more = false
     archiveFilter.value = ''
     render()
-    window.scrollTo({ top: 0, behavior: 'instant' })
+    if (anchor && topBefore != null) {
+      const targetTop = Math.max(16, topBefore)
+      const deltaY = anchor.getBoundingClientRect().top - targetTop
+      if (Math.abs(deltaY) > 1) window.scrollBy({ top: deltaY, behavior: 'instant' })
+    }
   }
   function changeRange(a, b, p) {
     backRange = null
@@ -128,7 +133,8 @@
     }
     if (d.rank != null) {
       const key = ranked[Number(d.rank)].key
-      return state.family ? changeScope(state.family, key) : changeScope(key)
+      const anchor = el.closest('.break, .figure')
+      return state.family ? changeScope(state.family, key, anchor) : changeScope(key, '', anchor)
     }
     if (d.family != null) return changeScope(d.family, d.model || '')
     if (d.day) {
@@ -158,7 +164,7 @@
         location.reload()
         break
       case 'family':
-        changeScope(state.family)
+        changeScope(state.family, '', el.closest('.break, .figure'))
         break
       case 'resetScope':
         changeScope(state.model ? state.family : '')
