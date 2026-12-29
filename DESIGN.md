@@ -2,8 +2,8 @@
 
 ## Reading order
 
-Start with the selected scope and dates, then total tokens, estimated API value, metered
-One API quota and cache share. Follow with a shared timeline, a sortable breakdown and
+Start with the selected scope and dates, then total tokens, estimated API value, daily
+average tokens and cache share. Follow with a shared timeline, a sortable breakdown and
 searchable daily records. Keep the paper background, ink rules, vermilion seal and serif
 display figures. Use sans serif for controls and labels. At 390 px the masthead stays
 on one line and the four metrics form a two-by-two grid. The color theme follows the
