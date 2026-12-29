@@ -123,6 +123,7 @@
           })
           .join('')
       : '<p class="recEmpty" role="status">No matching records. Try another date, family or model.</p>'
+    syncActiveDay()
   }
   archiveFilter.addEventListener('input', records)
 

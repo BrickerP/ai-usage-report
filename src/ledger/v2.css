@@ -266,6 +266,24 @@ h1 {
 #rank .row:hover > svg:last-child {
   transform: translateX(2px);
 }
+#rank .row.active-day,
+#records button.rec.active-day {
+  background: #b44a3212;
+  background: color-mix(in srgb, var(--red) 9%, transparent);
+  box-shadow: inset 3px 0 0 var(--red);
+}
+#rank .row.active-day .name,
+#records button.rec.active-day > span:first-child {
+  padding-left: 7px;
+}
+#rank .row.active-day .name,
+#rank .row.active-day > svg:last-child,
+#records button.rec.active-day > span:first-child,
+#records button.rec.active-day > svg:last-child {
+  color: var(--red);
+  font-weight: 600;
+  opacity: 1;
+}
 #insight svg {
   display: none;
 }
