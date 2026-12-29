@@ -189,7 +189,7 @@
     return state.family && affected.some(scopeAffected)
   }
   function priorOK() {
-    return !delayedScope() && paired.length > 0 && paired.length === current.length && priorStart >= first
+    return !delayedScope() && paired.length > 0 && priorStart >= first
   }
   function dayCount() {
     return current.length === dates.length
@@ -198,9 +198,10 @@
   }
   function rangeSummary() {
     const now = total(current),
+      nowPaired = paired.length === current.length ? now : total(paired),
       old = total(pairPrev),
       len = dates.length
-    const incompletePrice = now.unpriced || (priorOK() && old.unpriced)
+    const incompletePrice = now.unpriced || (priorOK() && (nowPaired.unpriced || old.unpriced))
     const compare = (n, p, pp, what, fallback) => {
       if (!priorOK()) return fallback
       if (n == null) return 'No rates available'
@@ -213,7 +214,7 @@
         ' matched days in ' +
         periodText(priorStart, priorEnd) +
         '">' +
-        delta(n, p, pp, what === 'cost' && (now.unpriced || old.unpriced), false) +
+        delta(n, p, pp, what === 'cost' && (nowPaired.unpriced || old.unpriced), false) +
         '<span class="secondary">vs ' +
         before +
         '</span></span>'
@@ -228,7 +229,7 @@
         'Total tokens',
         t ? styleToken(now.tokens) : '—',
         compare(
-          now.tokens,
+          nowPaired.tokens,
           old.tokens,
           false,
           'tokens',
@@ -247,7 +248,7 @@
               (incompletePrice ? '<sup class="star" title="Partial cost · known amounts only" aria-label="Partial cost">*</sup>' : ''),
         !t
           ? 'No records'
-          : compare(knownCost(now), knownCost(old), false, 'cost',
+          : compare(knownCost(nowPaired), knownCost(old), false, 'cost',
               now.unpriced ? 'Some usage is unpriced' : 'Based on recorded rates'),
         t ? money(now.cost) + ' in known costs. Open Methodology for pricing.' : 'No records',
         t ? knownCost(now) : null,
@@ -256,7 +257,7 @@
       metric(
         'Daily average',
         t ? styleToken(avg) : '—',
-        compare(avg, old.tokens / (paired.length || 1), false, 'tokens', t ? 'Per recorded day' : 'No records'),
+        compare(nowPaired.tokens / (paired.length || 1), old.tokens / (paired.length || 1), false, 'tokens', t ? 'Per recorded day' : 'No records'),
         t ? number(avg) + ' tokens per recorded day' : 'No records',
         t ? avg : null,
       ) +
@@ -265,7 +266,7 @@
         t ? percent(now.ratio).replace('%', '<span class="unit">%</span>') : '—',
         now.ratio == null
           ? 'No cache breakdown'
-          : compare(now.ratio, old.ratio, true, 'cache', short(now.cache) + ' cached tokens'),
+          : compare(nowPaired.ratio, old.ratio, true, 'cache', short(now.cache) + ' cached tokens'),
         'Cache reads and writes as a share of tokens',
         now.ratio,
       )
@@ -287,8 +288,12 @@
     $('clear').hidden = !state.family
     $('clear').title = state.model ? 'Back to ' + state.family : 'Clear filter'
     $('clear').setAttribute('aria-label', $('clear').title)
+    const vsLabel =
+      paired.length === len
+        ? 'prior ' + len + (len === 1 ? ' day' : ' days')
+        : paired.length + ' matched prior ' + (paired.length === 1 ? 'day' : 'days')
     $('comparison').innerHTML =
-      `<span>${dayCount()}</span>${priorOK() ? '<span class="vs"> · vs prior ' + len + (len === 1 ? ' day' : ' days') + '</span>' : ''}`
+      `<span>${dayCount()}</span>${priorOK() ? '<span class="vs"> · vs ' + vsLabel + '</span>' : ''}`
     $('comparison').innerHTML +=
       '<span class="phone-count">' + current.length + '/' + dates.length + ' days</span>'
     $('comparison').title = 'View source coverage and comparison dates'
@@ -332,6 +337,7 @@
   }
   function makeSeries() {
     const previous = group(pairPrev),
+      matched = paired.length === current.length ? null : group(paired),
       map = group(current),
       mode = state.mode
     ranked = [...map.values()]
@@ -344,9 +350,11 @@
     const byVolume = [...ranked].sort((a, b) => b.tokens - a.tokens)
     for (const r of ranked) {
       r.color = state.family ? fcolors[byVolume.indexOf(r) % fcolors.length] : shades[r.key] || palette[6]
+      const currMatched = matched ? matched.get(r.key) : r
       const prior = previous.get(r.key)
+      r.nowMatched = mode === 'cost' ? (currMatched ? knownCost(currMatched) : 0) : (currMatched?.[mode] ?? 0)
       r.was = mode === 'cost' && prior ? knownCost(prior) : (prior?.[mode] ?? 0)
-      r.partialCost = r.unpriced || prior?.unpriced
+      r.partialCost = Boolean(currMatched?.unpriced || prior?.unpriced)
       r.ratio = total(current, state.family || r.key, state.family ? r.key : '').ratio
     }
     const limit = window.innerWidth < 600 ? 4 : 6

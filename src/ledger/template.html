@@ -82,7 +82,13 @@
   </div>
 <main hidden>
 <header>
-  <div class="brand"><svg id="seal" width="45" height="45" viewBox="-25 -25 50 50" aria-hidden="true"></svg><h1>The Compute Ledger</h1></div>
+  <div class="brand">
+    <svg id="seal" width="45" height="45" viewBox="-25 -25 50 50" aria-hidden="true"></svg>
+    <div class="brand-copy">
+      <h1>The Compute Ledger</h1>
+      <p class="byline">One engineer’s coding-agent usage · <a href="https://github.com/BrickerP" target="_blank" rel="noopener noreferrer">@BrickerP</a> · <a href="https://brickerp.github.io/work/lean-ledger/" target="_blank" rel="noopener noreferrer">Lean 4–verified accounting core</a></p>
+    </div>
+  </div>
   <div class="pub">
     <button class="stamp" id="stamp" data-action="sources" aria-label="Source freshness"></button>
     <label class="theme-picker">
@@ -149,7 +155,7 @@
   <div id="rank"></div>
   <button class="more" id="more" data-action="more"></button>
 </section>
-<details class="archive" id="usage-details">
+<details class="archive" id="usage-details" open>
   <summary><i data-icon="bars"></i>Usage details <small>Tokens &amp; pattern</small><i data-icon="down"></i></summary>
   <dl id="composition"></dl>
   <p>Output includes reasoning. ≥ marks a reported minimum. A dash means the split is unavailable.</p>

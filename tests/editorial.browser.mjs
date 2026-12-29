@@ -262,8 +262,10 @@ test('90-day metrics and chart share a paired calendar with unobtrusive gaps', a
   assert.match(await page.locator('#metrics .metric').first().innerText(), /100(?:\.0)?%/)
   assert.match(await page.locator('#metrics .metric').nth(2).innerText(), /Daily average[\s\S]*100(?:\.0)?%/i)
   assert.equal(await page.locator('#average').innerText(), 'Est. $22.00 per recorded day')
+  assert.match(await page.locator('.byline').innerText(), /@BrickerP.*Lean 4/i)
   await page.locator('header [data-action=about]').click()
   assert.match(await page.locator('#modal').innerText(), /Estimated API value · USD/)
+  assert.match(await page.locator('#modal').innerText(), /Lean 4–verified accounting core/)
   assert.doesNotMatch(await page.locator('#modal').innerText(), /One API quota/)
   await page.keyboard.press('Escape')
   assert.match(await page.locator('#comparison').innerText(), /89.*90/)
@@ -426,6 +428,20 @@ test('dates before gateway coverage are missing and observed early usage survive
   assert.match(await page.locator('#comparison').innerText(), /4.*7/)
 })
 
+test('paired comparisons stay active when the prior window has a missing date', async page => {
+  const missingPrior = day(end, -95)
+  const data = {
+    ...structuredClone(fixture),
+    days: fixture.days.filter(r => r.date !== missingPrior),
+  }
+  await open(page, '#p=90', data)
+  // 89 recorded days in current window, 1 extra missing day in prior window -> 88 matched pairs
+  await metric(page, 0, 89 * 2000)
+  assert.match(await page.locator('#comparison').innerText(), /88 matched prior days/)
+  assert.match(await page.locator('#metrics .metric').first().innerText(), /100\.0%[\s\S]*vs 88K/)
+  assert.equal(await page.locator('#rank .row').first().locator('.delta').innerText(), '100.0%')
+})
+
 test('known USD totals keep their comparison, unmatched prices never appear as new spend', async page => {
   const data = structuredClone(fixture)
   for (const row of data.days) {
@@ -540,6 +556,8 @@ test('usage details show model-level cache splits and reasoning within output', 
   }
   await open(page, '#p=7&family=Codex&model=astra&day=' + end, data)
   const details = page.locator('#usage-details')
+  assert.equal(await details.getAttribute('open'), '')
+  await details.locator('summary').click()
   assert.equal(await details.getAttribute('open'), null)
   await details.locator('summary').click()
   assert.match(await page.locator('#pattern-note').innerText(), /Marathon.*7 of 7 days/)
