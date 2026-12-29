@@ -138,13 +138,38 @@
     }
     if (d.family != null) return changeScope(d.family, d.model || '')
     if (d.day) {
+      const wasHidden = $('inspect').hidden
+      const scopeChanged = Boolean(d.recordFamily || d.fullDay != null)
       if (d.recordFamily) changeScope(d.recordFamily, d.recordModel)
       else if (d.fullDay != null) {
         archiveFilter.value = ''
         records()
       }
-      if (state.day !== d.day) pickDay(d.day)
-      $('inspect').scrollIntoView({ block: 'center' })
+      const topBefore = !scopeChanged ? el.getBoundingClientRect().top : null
+      if (scopeChanged) {
+        if (state.day !== d.day) pickDay(d.day)
+      } else {
+        pickDay(d.day)
+      }
+      if (state.day) {
+        const view = $('inspect'),
+          box = view.getBoundingClientRect(),
+          inView = box.top >= 8 && box.bottom <= window.innerHeight - 8
+        if (!inView) {
+          const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
+          view.scrollIntoView({ block: 'nearest', behavior })
+        } else if (wasHidden && !scopeChanged && el.isConnected) {
+          const elBottom = el.getBoundingClientRect().bottom,
+            overflow = elBottom - (window.innerHeight - 12),
+            headroom = box.top - 12
+          if (overflow > 1 && headroom > 1) {
+            window.scrollBy({ top: Math.min(overflow, headroom), behavior: 'instant' })
+          }
+        }
+      } else if (topBefore != null && el.isConnected) {
+        const deltaY = el.getBoundingClientRect().top - topBefore
+        if (Math.abs(deltaY) > 1) window.scrollBy({ top: deltaY, behavior: 'instant' })
+      }
       return
     }
     switch (d.action) {

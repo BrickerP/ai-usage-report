@@ -74,4 +74,5 @@
       (!items.length ? '<p class="muted" style="padding:18px 0">No records for this selection.</p>' : '')
     $('more').hidden = items.length <= 10
     $('more').textContent = state.more ? 'Show fewer' : 'Show all ' + items.length
+    syncActiveDay()
   }

@@ -312,10 +312,24 @@
     showDay()
     saveView()
   }
+  function syncActiveDay() {
+    for (const el of document.querySelectorAll('button[data-day]')) {
+      const active = Boolean(
+        state.day &&
+          el.dataset.day === state.day &&
+          !el.dataset.recordFamily &&
+          el.dataset.fullDay == null,
+      )
+      el.classList.toggle('active-day', active)
+      if (active) el.setAttribute('aria-current', 'date')
+      else el.removeAttribute('aria-current')
+    }
+  }
   function showDay(scrubbing = false) {
     const view = $('inspect'),
       i = dates.indexOf(state.day)
     view.hidden = i < 0
+    syncActiveDay()
     if (i < 0) {
       view.innerHTML = ''
       return
