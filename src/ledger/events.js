@@ -25,7 +25,8 @@
  <div class="flex"><span>Known value</span><b>${current.length ? fee(whole) : '—'}</b></div>
  ${names.length ? `<p class="hot">* Incomplete pricing for ${names.map(esc).join(', ')}. Calls without a price still count toward tokens.</p>` : ''}
  <h3>Coverage and changes</h3><p>${comparisonNote()} An asterisk marks incomplete pricing. Comparisons use only known amounts. A missing price for an entire period prevents a cost comparison. Daily averages use recorded dates only. Weeks begin on Monday. Week and month totals stay within your selected dates.</p>
- <h3>Cache share</h3><p>Cache reads and writes divided by total tokens for the selected scope. Reasoning is already included in output. A dash means the data lacks a complete breakdown or the token total is zero.</p>`,
+ <h3>Cache share</h3><p>Cache reads and writes divided by total tokens for the selected scope. Reasoning is already included in output. A dash means the data lacks a complete breakdown or the token total is zero.</p>
+ <h3>Accounting core</h3><p>Pricing resolution, token conservation, historical immutability, and audit completeness execute inside a <a href="https://brickerp.github.io/work/lean-ledger/" target="_blank" rel="noopener noreferrer">Lean 4–verified accounting core</a> (21 machine-checked theorems, zero Mathlib).</p>`,
     )
   }
   function gatewayNote() {

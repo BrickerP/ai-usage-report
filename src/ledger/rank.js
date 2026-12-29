@@ -19,7 +19,15 @@
       if (spread)
         takeaway = `<b>${esc(visibleName(spread.key))}</b> accounts for <b>${percent(spread.tokens / all.tokens)}</b> of tokens and <b>${percent(spread.cost / all.cost)}</b> of estimated cost.`
     }
-    $('insight').innerHTML = takeaway ? icon('focus') + '<span>' + takeaway + '</span>' : ''
+    const drillCue =
+      !model && ranked.length
+        ? `<span class="drill-cue">Select a ${state.family ? 'model for daily activity' : 'row to inspect models'}</span>`
+        : ''
+    $('insight').innerHTML = takeaway
+      ? icon('focus') + '<span>' + takeaway + (drillCue ? ' ' + drillCue : '') + '</span>'
+      : drillCue
+        ? icon('focus') + drillCue
+        : ''
     const items = model
       ? rows
           .filter((r) => r && (r.tokens || r.cost))
@@ -49,12 +57,17 @@
             ? `<small class="retained" title="${esc(sourceNotice(source))} · Retained last good data">Retained</small>`
             : ''
           const target = model ? 'data-day="' + r.key + '"' : 'data-rank="' + i + '"'
-          return `<button class="row" ${target}>
+          const rowHint = model
+            ? 'Inspect ' + label
+            : state.family
+              ? 'Inspect ' + label + ' daily activity'
+              : 'Inspect ' + label + ' models'
+          return `<button class="row" ${target} title="${esc(rowHint)}">
             <span class="name">${dot(r.color)}<span>${esc(label)}${retained}</span></span>
             <span class="share"><span class="track"><i style="width:${p * 100}%;--c:${r.color}"></i></span><output>${percent(p)}</output></span>
             <span title="${number(r.tokens)}">${short(r.tokens)}</span>
             <span class="amount">${fee(r)}</span><span class="cachecell">${percent(r.ratio)}</span>
-            ${changes ? delta(amount, r.was, false, byCost && r.partialCost) : ''}${icon('right')}
+            ${changes ? delta(r.nowMatched, r.was, false, byCost && r.partialCost) : ''}${icon('right')}
           </button>`
         })
         .join('') +
