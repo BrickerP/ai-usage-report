@@ -16,9 +16,13 @@ Token semantics (verified against real transcript progression):
 
 Model attribution & deduplication rules:
   - Effort suffixes (-extra-low, -none, -minimal, -low, -medium, -high, -xhigh, -max on
-    Gemini and Claude) and Antigravity's internal -tiered Gemini routing suffix (e.g.
-    gemini-4-hydrogen-tiered-high -> gemini-4-hydrogen) are normalized to canonical IDs.
-  - SYSTEM/CHECKPOINT steps inherit the conversation's active model (or first declared model).
+    Gemini and Claude), Antigravity's internal -tiered Gemini routing suffix (e.g.
+    gemini-4-hydrogen-tiered-high -> gemini-4-hydrogen), and known protobuf enum
+    placeholders (e.g. MODEL_PLACEHOLDER_M535 -> gemini-4-neon) are normalized to
+    canonical IDs.
+  - SYSTEM/CHECKPOINT steps (and transient unknown MODEL_PLACEHOLDER_M* steps in a
+    conversation that already declared a canonical model) inherit the conversation's
+    active model (or first declared model).
   - Conversations that never declared any model are skipped cleanly rather than emitting
     unattributed rows.
   - Intra-conversation duplicate step_index rows keep the highest-token snapshot.
@@ -49,6 +53,23 @@ _CLAUDE_EFFORT_RE = re.compile(
     r"-(?:extra-low|none|minimal|low|medium|high|xhigh|max)$",
     re.IGNORECASE,
 )
+_UNKNOWN_PLACEHOLDER_RE = re.compile(r"^model_placeholder_m\d+$", re.IGNORECASE)
+
+# Verified Antigravity protobuf Model enum placeholders (1000 + N -> MODEL_PLACEHOLDER_M<N>).
+_ANTIGRAVITY_PLACEHOLDER_MODELS: dict[str, str] = {
+    "model_placeholder_m318": "gemini-3.8-flash",
+    "model_placeholder_m402": "claude-opus-5-5",
+    "model_placeholder_m404": "claude-sonnet-5-5",
+    "model_placeholder_m525": "gemini-4-hydrogen",
+    "model_placeholder_m526": "gemini-4-hydrogen",
+    "model_placeholder_m527": "gemini-4-hydrogen",
+    "model_placeholder_m528": "gemini-4-hydrogen",
+    "model_placeholder_m532": "gemini-4-neon",
+    "model_placeholder_m533": "gemini-4-neon",
+    "model_placeholder_m534": "gemini-4-neon",
+    "model_placeholder_m535": "gemini-4-neon",
+    "model_placeholder_m537": "gemini-4-neon",
+}
 
 
 def normalize_antigravity_model(raw: Any) -> str:
@@ -59,6 +80,9 @@ def normalize_antigravity_model(raw: Any) -> str:
     normalized = re.sub(r"\s+", " ", name.replace("\\", "/")).casefold()
     if normalized.startswith("models/"):
         normalized = normalized[len("models/") :]
+    mapped_placeholder = _ANTIGRAVITY_PLACEHOLDER_MODELS.get(normalized)
+    if mapped_placeholder:
+        return mapped_placeholder
     if normalized.startswith("gemini-"):
         normalized = _GEMINI_EFFORT_RE.sub("", normalized)
         normalized = _GEMINI_TIERED_RE.sub("", normalized)
@@ -183,7 +207,10 @@ def collect_antigravity_daily(
                         continue
 
                     step_model = normalize_antigravity_model(obj.get("model"))
-                    if step_model:
+                    is_placeholder = bool(
+                        step_model and _UNKNOWN_PLACEHOLDER_RE.match(step_model)
+                    )
+                    if step_model and not is_placeholder:
                         file_model = step_model
                         if not first_file_model:
                             first_file_model = step_model
@@ -219,7 +246,9 @@ def collect_antigravity_daily(
                             "conv_id": conv_id,
                             "step_index": step_idx,
                             "event_dt": event_dt,
-                            "model": step_model or file_model,
+                            "model": (file_model or step_model)
+                            if is_placeholder
+                            else (step_model or file_model),
                             "input": inp,
                             "output": outp,
                             "cache_read": cr,
@@ -233,11 +262,18 @@ def collect_antigravity_daily(
             scan_errors[error_name] += count
 
         # Skip conversations that never declared any model (e.g. legacy unattributed Nov logs).
+        # If a conversation only ever emitted an unknown placeholder, keep it so pricing audit fails closed.
         if not first_file_model:
-            continue
+            first_unknown = next((e["model"] for e in file_events if e["model"]), "")
+            if not first_unknown:
+                continue
+            first_file_model = first_unknown
 
         for event in file_events:
-            if not event["model"]:
+            if not event["model"] or (
+                _UNKNOWN_PLACEHOLDER_RE.match(event["model"])
+                and not _UNKNOWN_PLACEHOLDER_RE.match(first_file_model)
+            ):
                 event["model"] = first_file_model
             step_idx = event["step_index"]
             if step_idx is None:

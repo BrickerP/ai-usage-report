@@ -1,14 +1,3 @@
-  function account(list) {
-    const pool = state.family ? list.flatMap((d) => d.models.filter(match)) : list
-    const a = pool.filter((r) => r.gateway != null),
-      b = pool.filter((r) => r.external != null)
-    return {
-      amt: a.length ? sum(a, (x) => x.gateway) : null,
-      other: b.length ? sum(b, (x) => x.external) : null,
-      since: list.find((x) => x.gateway != null)?.date,
-      count: list.filter((x) => x.gateway != null).length,
-    }
-  }
   const sourceNames = {
     codex: 'Codex',
     antigravity: 'Antigravity',
@@ -210,7 +199,6 @@
   function rangeSummary() {
     const now = total(current),
       old = total(pairPrev),
-      main = account(current),
       len = dates.length
     const incompletePrice = now.unpriced || (priorOK() && old.unpriced)
     const compare = (n, p, pp, what, fallback) => {
@@ -235,18 +223,6 @@
       `<div class="metric"><div class="kicker">${esc(a)}${button ? '<button data-action="about" aria-label="About ' + esc(a) + '">' + icon('info') + '</button>' : ''}</div><div class="value" data-value="${Number.isFinite(raw) ? raw : ''}" title="${esc(d)}">${b}</div><div class="meta">${c}</div></div>`
     const t = !!current.length,
       avg = now.tokens / (current.length || 1)
-    const metered = main.amt != null || main.other != null || !state.family
-    const amount = main.amt == null ? '—' : styleMoney(main.amt, '¥')
-    const gatewayMeta =
-      main.other > 0
-        ? `<span class="extra">+ ${money(main.other, '¥', 0)} est. on other keys</span>`
-        : main.amt == null
-          ? 'No gateway records'
-          : 'Main account only'
-    const title =
-      main.since && validDate(db.gatewayStart) && db.gatewayStart > state.start
-        ? 'One API · since ' + date(db.gatewayStart)
-        : 'One API · metered'
     $('metrics').innerHTML =
       metric(
         'Total tokens',
@@ -277,22 +253,13 @@
         t ? knownCost(now) : null,
         true,
       ) +
-      (metered
-        ? metric(
-            title,
-            amount,
-            gatewayMeta,
-            main.amt == null ? '' : money(main.amt, '¥') + ' in gateway quota. Excludes external keys.',
-            main.amt,
-            true,
-          )
-        : metric(
-            'Daily average',
-            t ? styleToken(avg) : '—',
-            compare(avg, old.tokens / (paired.length || 1), false, 'tokens', 'Per recorded day'),
-            t ? number(avg) + ' tokens per recorded day' : 'No records',
-            t ? avg : null,
-          )) +
+      metric(
+        'Daily average',
+        t ? styleToken(avg) : '—',
+        compare(avg, old.tokens / (paired.length || 1), false, 'tokens', t ? 'Per recorded day' : 'No records'),
+        t ? number(avg) + ' tokens per recorded day' : 'No records',
+        t ? avg : null,
+      ) +
       metric(
         'Cache share',
         t ? percent(now.ratio).replace('%', '<span class="unit">%</span>') : '—',
@@ -302,7 +269,16 @@
         'Cache reads and writes as a share of tokens',
         now.ratio,
       )
-    $('average').textContent = t ? short(avg) + ' tokens per recorded day' : 'No records for these dates'
+    const avgCost = t && knownCost(now) != null ? now.cost / current.length : null
+    const avgCostText =
+      avgCost == null
+        ? ''
+        : 'Est. ' +
+          (avgCost > 0 && avgCost < 0.01 ? '<$0.01' : '$' + number(avgCost, avgCost >= 100 ? 0 : 2)) +
+          (now.unpriced ? '*' : '') +
+          ' per recorded day'
+    $('average').textContent = !t ? 'No records for these dates' : avgCostText || 'Price unavailable'
+    $('average').title = now.unpriced && avgCostText ? 'Known costs only · excludes unpriced usage' : ''
     $('pick').innerHTML =
       `${state.family ? dot(shades[state.family] || palette[0]) : icon('grid')}<span>${esc(state.model ? visibleName(state.model) : state.family || 'All usage')}</span>${icon('down')}`
     $('pick').title = state.family

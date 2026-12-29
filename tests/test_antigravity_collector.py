@@ -38,6 +38,11 @@ class AntigravityCollectorTests(unittest.TestCase):
         self.assertEqual(normalize_antigravity_model("claude-opus-5-5-high"), "claude-opus-5-5")
         self.assertEqual(normalize_antigravity_model("claude-opus-5-5-max"), "claude-opus-5-5")
         self.assertEqual(normalize_antigravity_model("claude-sonnet-5-5-max"), "claude-sonnet-5-5")
+        self.assertEqual(normalize_antigravity_model("MODEL_PLACEHOLDER_M535"), "gemini-4-neon")
+        self.assertEqual(normalize_antigravity_model("models/MODEL_PLACEHOLDER_M528"), "gemini-4-hydrogen")
+        self.assertEqual(normalize_antigravity_model("MODEL_PLACEHOLDER_M402"), "claude-opus-5-5")
+        # Unknown placeholders remain identifiable for mid-session inheritance or fail-closed audit.
+        self.assertEqual(normalize_antigravity_model("MODEL_PLACEHOLDER_M999"), "model_placeholder_m999")
         # Never strip -max from OpenAI codex-max models.
         self.assertEqual(normalize_antigravity_model("gpt-5.1-codex-max"), "gpt-5.1-codex-max")
         self.assertEqual(normalize_antigravity_model(None), "")
@@ -329,6 +334,66 @@ class AntigravityCollectorTests(unittest.TestCase):
         # duagy_cli + duagy_app merged into same gemini-4-carbon
         self.assertEqual(by_model["gemini-4-carbon"], {"model": "gemini-4-carbon", "input": 30000, "output": 400, "cache_read": 2000, "cache_write": 0})
         self.assertEqual(by_model["gemini-helium"], {"model": "gemini-helium", "input": 300, "output": 30, "cache_read": 600, "cache_write": 0})
+
+    def test_placeholder_enum_mapping_and_mid_session_fallback(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            app_brain = Path(tmp) / ".gemini" / "antigravity" / "brain"
+            # Known placeholder (M535 -> gemini-4-neon) in a single-step transcript
+            _write_transcript(
+                app_brain,
+                "conv-known-placeholder",
+                [
+                    {
+                        "step_index": 1, "source": "MODEL", "type": "PLANNER_RESPONSE",
+                        "created_at": "2026-12-28T12:47:02Z", "model": "MODEL_PLACEHOLDER_M535",
+                        "input_tokens": 5933, "output_tokens": 656, "cache_read_tokens": 74609,
+                    },
+                ],
+            )
+            # Unknown future placeholder mid-conversation inherits active declared model
+            _write_transcript(
+                app_brain,
+                "conv-unknown-mid-session",
+                [
+                    {
+                        "step_index": 1, "source": "MODEL", "type": "PLANNER_RESPONSE",
+                        "created_at": "2026-12-28T13:00:00Z", "model": "gemini-4-carbon-high",
+                        "input_tokens": 1000, "output_tokens": 100, "cache_read_tokens": 2000,
+                    },
+                    {
+                        "step_index": 2, "source": "MODEL", "type": "PLANNER_RESPONSE",
+                        "created_at": "2026-12-28T13:01:00Z", "model": "MODEL_PLACEHOLDER_M999",
+                        "input_tokens": 500, "output_tokens": 50, "cache_read_tokens": 1000,
+                    },
+                ],
+            )
+            # Conversation with ONLY an unknown placeholder fails closed by preserving the placeholder
+            _write_transcript(
+                app_brain,
+                "conv-unknown-only",
+                [
+                    {
+                        "step_index": 1, "source": "MODEL", "type": "PLANNER_RESPONSE",
+                        "created_at": "2026-12-28T14:00:00Z", "model": "MODEL_PLACEHOLDER_M999",
+                        "input_tokens": 200, "output_tokens": 20, "cache_read_tokens": 0,
+                    },
+                ],
+            )
+            result = collect_antigravity_daily(Path(tmp), "Asia/Shanghai")
+
+        by_model = {m["model"]: m for m in result["daily"][0]["models"]}
+        self.assertEqual(
+            by_model["gemini-4-neon"],
+            {"model": "gemini-4-neon", "input": 5933, "output": 656, "cache_read": 74609, "cache_write": 0},
+        )
+        self.assertEqual(
+            by_model["gemini-4-carbon"],
+            {"model": "gemini-4-carbon", "input": 1500, "output": 150, "cache_read": 3000, "cache_write": 0},
+        )
+        self.assertEqual(
+            by_model["model_placeholder_m999"],
+            {"model": "model_placeholder_m999", "input": 200, "output": 20, "cache_read": 0, "cache_write": 0},
+        )
 
 
 if __name__ == "__main__":
